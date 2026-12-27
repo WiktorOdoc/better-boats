@@ -16,4 +16,9 @@ public abstract class HudMixin {
 	private void betterboats$overlay(CallbackInfo ci, @Local(argsOnly = true) GuiGraphicsExtractor graphics) {
 		SyncOverlay.extract(graphics);
 	}
+
+	@Inject(method = "extractDebugOverlay", at = @At("TAIL"))
+	private void betterboats$overlayAboveDebug(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+		SyncOverlay.extractAboveDebug(graphics);
+	}
 }

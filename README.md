@@ -14,7 +14,8 @@ Requires [Fabric API](https://modrinth.com/mod/fabric-api). Only needed on your 
 - **Red ghost behind your boat:** where vanilla shows you to a player with your ping.
 - **Blue ghost on your boat:** where this mod would show you to a player with your ping.
 
-While you drive, an overlay shows how far off both of your ghosts are (average of the last 3 seconds).
+While you drive, an overlay on the right shows how far off both of your ghosts are (average of the last 3 seconds).
+It moves to the bottom right while debug information (F3) is shown.
 This works because the server sends you your own boat's packets too, so you can test alone.
 
 Settings are in `config/betterboats.json`, and changes apply as soon as you save the file:
@@ -24,7 +25,7 @@ Settings are in `config/betterboats.json`, and changes apply as soon as you save
 | `ownVanillaGhost`      | `true`  | Red ghost of your boat                                       |
 | `ownPredictedGhost`    | `true`  | Blue ghost of your boat                                      |
 | `otherPredictedGhosts` | `true`  | Blue ghosts of other players' boats                          |
-| `overlay`              | `true`  | Measurements while driving (hidden with F1 and F3)           |
+| `overlay`              | `true`  | Measurements while driving (hidden with F1)                  |
 | `delayOffsetMs`        | `0`     | Added to the estimated delay, higher puts blue ghosts ahead  |
 | `ghostHeightOffset`    | `0`     | Blocks to raise ghosts by, from -5 to 5, doesn't affect measurements |
 | `ghostOpacity`         | `0.5`   | From 0.05 to 1                                               |
