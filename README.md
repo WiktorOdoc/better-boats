@@ -64,6 +64,11 @@ and `fabric_api_version` in `gradle.properties`, or pass them on the command lin
 ./gradlew build "-Pminecraft_version=26.4.1" "-Pfabric_api_version=0.170.1+26.4.1"
 ```
 
+## Testing
+
+`./gradlew runBoatTest` starts a local server, your game and a rider that drives by itself, with simulated lag and live
+measurements. Ctrl+C stops all of them. See **[TESTING.md](TESTING.md)** for the patterns, lag settings and instructions.
+
 ## Credits
 
 Inspired by [Mended Boats](https://github.com/2No2Name/MendedBoats) by 2No2Name.

@@ -100,3 +100,5 @@ publishing {
 		// retrieving dependencies.
 	}
 }
+
+apply from: "gradle/boat-test.gradle"

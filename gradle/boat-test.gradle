@@ -1,0 +1,117 @@
+// Local boat sync test, see TESTING.md:
+//   ./gradlew runBoatTest     server, your game and the rider's game
+//   ./gradlew stopBoatTest    stops them from another terminal (Ctrl+C works too)
+//
+// Lives in its own source set, so none of it ends up in the mod jar.
+
+sourceSets {
+	boatTest {
+		compileClasspath += main.compileClasspath + main.output
+		runtimeClasspath += main.runtimeClasspath + main.output
+	}
+}
+
+def version = project.minecraft_version
+def testRoot = file('run/boatTest')
+def testDir = new File(testRoot, version)
+def processes = [server: 'boatTestServer', rider: 'boatTestRider', player: 'boatTestPlayer']
+
+loom {
+	mods {
+		betterboats {
+			sourceSet sourceSets.main
+		}
+		betterboats_boat_test {
+			sourceSet sourceSets.boatTest
+		}
+	}
+	runs {
+		processes.each { role, runName ->
+			create(runName) {
+				if (role == 'server') server() else client()
+				source sourceSets.boatTest
+				runDir "run/boatTest/${version}/${role}"
+				ideConfigGenerated false
+			}
+		}
+	}
+}
+
+// These only work together, started by the launcher
+tasks.matching { task -> processes.values().any { task.name == "run${it.capitalize()}" } }.configureEach {
+	group = null
+	description = 'Internal, use runBoatTest'
+}
+
+// Compile it in CI too
+tasks.named('check') {
+	dependsOn tasks.named('boatTestClasses')
+}
+
+tasks.register('runBoatTest', JavaExec) {
+	group = 'boat test'
+	description = 'Starts a test server, your game and a self-driving rider. Ctrl+C stops all of them.'
+	dependsOn tasks.named('boatTestClasses'), tasks.named('classes'), tasks.named('configureLaunch'), tasks.named('downloadAssets')
+	notCompatibleWithConfigurationCache('Reads the arguments of the Loom run tasks')
+
+	classpath = sourceSets.boatTest.output
+	mainClass = 'io.github.wiktorodoc.betterboats.boattest.launcher.BoatTestLauncher'
+	standardInput = System.in
+
+	def settings = [
+			pattern: findProperty('pattern') ?: 'oval',
+			lag    : findProperty('lag') ?: '50',
+			jitter : findProperty('jitter') ?: '30'
+	]
+
+	doFirst {
+		def launchDir = new File(testDir, 'launch')
+		launchDir.mkdirs()
+		processes.each { role, runName ->
+			def run = tasks.getByName("run${runName.capitalize()}")
+			// Without Loom's @argfile, which only exists while that task runs
+			def jvmArgs = run.allJvmArgs.findAll { !it.startsWith('@') }
+			def programArgs = run.args + run.argumentProviders.collectMany { it.asArguments().toList() }
+			def lines = []
+			lines.addAll(jvmArgs)
+			lines.add('-Xmx2G')
+			lines.add('-cp')
+			lines.add(sourceSets.boatTest.runtimeClasspath.files.findAll { it.exists() }.join(File.pathSeparator))
+			lines.add(run.mainClass.get())
+			lines.addAll(programArgs)
+			new File(launchDir, "${role}.txt").setText(lines.join('\n'), 'UTF-8')
+		}
+		args testRoot.absolutePath, testDir.absolutePath, settings.pattern, settings.lag, settings.jitter
+	}
+}
+
+// Plain Gradle, so it works even while the test code doesn't compile
+tasks.register('stopBoatTest') {
+	group = 'boat test'
+	description = 'Stops everything runBoatTest started.'
+	doLast {
+		def sessions = (testRoot.listFiles() ?: [] as File[]).collect { new File(it, 'session.txt') }.findAll { it.exists() }
+		def running = sessions.collectMany { session ->
+			session.readLines().collect { line ->
+				def (pid, started) = line.split(' ')*.toLong()
+				def handle = ProcessHandle.of(pid).orElse(null)
+				// The start time, as process IDs get reused
+				handle?.isAlive() && handle.info().startInstant().map { it.toEpochMilli() }.orElse(-1L) == started ? handle : null
+			}.findAll { it != null }
+		}
+		if (running.empty) {
+			println 'No boat test is running.'
+			return
+		}
+		sessions.each { new File(it.parentFile, 'stop.request').text = 'stopBoatTest' }
+		def deadline = System.currentTimeMillis() + 20000
+		while (running.any { it.isAlive() } && System.currentTimeMillis() < deadline) {
+			sleep(250)
+		}
+		running.findAll { it.isAlive() }.each {
+			println "Process ${it.pid()} didn't stop, killing it."
+			it.destroyForcibly()
+		}
+		println 'Boat test stopped.'
+	}
+}

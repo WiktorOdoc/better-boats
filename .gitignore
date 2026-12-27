@@ -31,7 +31,3 @@ bin/
 # fabric
 
 run/
-
-# local testing tools
-
-/boat-test-kit/
