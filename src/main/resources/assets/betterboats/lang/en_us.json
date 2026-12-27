@@ -1,0 +1,7 @@
+{
+  "betterboats.overlay.delay": "Packet delay: %s ms",
+  "betterboats.overlay.delay.unknown": "Packet delay: drive to measure",
+  "betterboats.overlay.predicted": "Predicted: %s blocks (max %s)",
+  "betterboats.overlay.vanilla": "Vanilla: %s blocks / %s ms",
+  "betterboats.overlay.vanilla.stopped": "Vanilla: %s blocks"
+}

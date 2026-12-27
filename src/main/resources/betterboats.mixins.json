@@ -4,6 +4,12 @@
   "package": "io.github.wiktorodoc.betterboats.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [],
+  "client": [
+    "client.AbstractBoatAccessor",
+    "client.AbstractBoatRendererAccessor",
+    "client.ClientPacketListenerMixin",
+    "client.HudMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

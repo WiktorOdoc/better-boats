@@ -14,12 +14,18 @@
   "license": "MIT",
   "icon": "assets/betterboats/icon.png",
   "environment": "*",
+  "entrypoints": {
+    "client": [
+      "io.github.wiktorodoc.betterboats.client.BetterBoatsClient"
+    ]
+  },
   "mixins": [
     "betterboats.mixins.json"
   ],
 
   "depends": {
     "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
     "minecraft": "~${minecraft_version}",
     "java": ">=25"
   }

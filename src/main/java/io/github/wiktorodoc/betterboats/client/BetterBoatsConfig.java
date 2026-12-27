@@ -1,0 +1,96 @@
+package io.github.wiktorodoc.betterboats.client;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import io.github.wiktorodoc.betterboats.BetterBoats;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import net.fabricmc.loader.api.FabricLoader;
+
+/** Settings in {@code config/betterboats.json}. Edits to the file apply while the game is running. */
+public final class BetterBoatsConfig {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve(BetterBoats.MOD_ID + ".json");
+	private static final int TICKS_BETWEEN_CHECKS = 10;
+
+	private static BetterBoatsConfig instance = new BetterBoatsConfig();
+	private static FileTime lastModified;
+	private static int ticksUntilCheck;
+
+	/** Red ghost: your own boat as a player with your ping sees it in vanilla. */
+	public boolean ownVanillaGhost = true;
+	/** Blue ghost on your own boat: where a player with your ping and this mod would see you. */
+	public boolean ownPredictedGhost = true;
+	/** Blue ghosts for other players' boats: where they probably are right now. */
+	public boolean otherPredictedGhosts = true;
+	public boolean overlay = true;
+	/** Added to the estimated packet delay. Higher moves blue ghosts further ahead. */
+	public double delayOffsetMs = 0.0;
+	/** Blocks to raise the ghosts by. Purely visual, doesn't count towards the measured error. */
+	public double ghostHeightOffset = 0.0;
+	public double ghostOpacity = 0.5;
+
+	public static BetterBoatsConfig get() {
+		return instance;
+	}
+
+	static void init() {
+		if (!Files.exists(FILE) || load()) {
+			save(); // Creates the file, or adds options from newer versions to it
+		}
+	}
+
+	static void reloadIfChanged() {
+		if (--ticksUntilCheck > 0) {
+			return;
+		}
+		ticksUntilCheck = TICKS_BETWEEN_CHECKS;
+		try {
+			if (Files.exists(FILE) && !Files.getLastModifiedTime(FILE).equals(lastModified)) {
+				load();
+			}
+		} catch (IOException e) {
+			BetterBoats.LOGGER.warn("Could not check {} for changes", FILE, e);
+		}
+	}
+
+	/** @return false if the file is unusable, in which case the current settings are kept */
+	private static boolean load() {
+		try {
+			lastModified = Files.getLastModifiedTime(FILE);
+			BetterBoatsConfig loaded = GSON.fromJson(Files.readString(FILE), BetterBoatsConfig.class);
+			if (loaded == null) {
+				return false; // Empty, probably still being written by an editor
+			}
+			loaded.validate();
+			instance = loaded;
+			return true;
+		} catch (IOException | JsonParseException e) {
+			BetterBoats.LOGGER.warn("Could not read {}, keeping the current settings: {}", FILE, e.toString());
+			return false;
+		}
+	}
+
+	private static void save() {
+		try {
+			Files.createDirectories(FILE.getParent());
+			Files.writeString(FILE, GSON.toJson(instance) + "\n");
+			lastModified = Files.getLastModifiedTime(FILE);
+		} catch (IOException e) {
+			BetterBoats.LOGGER.warn("Could not save {}", FILE, e);
+		}
+	}
+
+	private void validate() {
+		ghostHeightOffset = clamp(ghostHeightOffset, -5.0, 5.0, 0.0);
+		ghostOpacity = clamp(ghostOpacity, 0.05, 1.0, 0.5);
+		delayOffsetMs = clamp(delayOffsetMs, -500.0, 500.0, 0.0);
+	}
+
+	private static double clamp(double value, double min, double max, double fallback) {
+		return Double.isFinite(value) ? Math.clamp(value, min, max) : fallback;
+	}
+}

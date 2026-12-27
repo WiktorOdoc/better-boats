@@ -3,13 +3,41 @@
 A Fabric mod that aims to improve multiplayer synchronization of boats ridden by players,
 for a better ice boat racing experience.
 
-> **Early development:** the project is set up, but none of the features below are implemented yet.
+> **Early development:** boat movement isn't changed yet. The mod currently draws ghosts to show and measure
+> how boats are synchronized.
+
+## Ghosts
+
+Requires [Fabric API](https://modrinth.com/mod/fabric-api). Only needed on your client, works on any server.
+
+- **Blue ghost on another player's boat:** where they probably are right now, predicted with boat physics.
+- **Red ghost behind your boat:** where vanilla shows you to a player with your ping.
+- **Blue ghost on your boat:** where this mod would show you to a player with your ping.
+
+While you drive, an overlay shows how far off both of your ghosts are (average of the last 3 seconds).
+This works because the server sends you your own boat's packets too, so you can test alone.
+
+Settings are in `config/betterboats.json`, and changes apply as soon as you save the file:
+
+| Option                 | Default | Meaning                                                      |
+|------------------------|---------|--------------------------------------------------------------|
+| `ownVanillaGhost`      | `true`  | Red ghost of your boat                                       |
+| `ownPredictedGhost`    | `true`  | Blue ghost of your boat                                      |
+| `otherPredictedGhosts` | `true`  | Blue ghosts of other players' boats                          |
+| `overlay`              | `true`  | Measurements while driving (hidden with F1 and F3)           |
+| `delayOffsetMs`        | `0`     | Added to the estimated delay, higher puts blue ghosts ahead  |
+| `ghostHeightOffset`    | `0`     | Blocks to raise ghosts by, from -5 to 5, doesn't affect measurements |
+| `ghostOpacity`         | `0.5`   | From 0.05 to 1                                               |
+
+The delay of other players comes from the tab list ping, which takes a few minutes to become accurate after
+joining. Driving a boat yourself for a moment measures your part of it exactly.
 
 ## Planned features
 
+- Show other players' boats at their predicted position (client)
+- Settings screen, with Mod Menu support (client)
 - No rubber-banding of fast boats during short lag spikes (server)
 - More frequent position updates for boats (server)
-- Less delay when watching other players' boats (client and server)
 
 Only boats driven by a player will be affected. Empty boats, boats with only mobs in them and boats
 riding in other vehicles will keep vanilla behavior, so contraptions that use them are not affected.
