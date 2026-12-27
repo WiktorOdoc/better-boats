@@ -17,6 +17,9 @@
   "entrypoints": {
     "client": [
       "io.github.wiktorodoc.betterboats.client.BetterBoatsClient"
+    ],
+    "modmenu": [
+      "io.github.wiktorodoc.betterboats.client.compat.ModMenuIntegration"
     ]
   },
   "mixins": [
@@ -28,5 +31,8 @@
     "fabric-api": "*",
     "minecraft": "~${minecraft_version}",
     "java": ">=25"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

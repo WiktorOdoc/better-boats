@@ -18,10 +18,17 @@ While you drive, an overlay on the right shows how far off both of your ghosts a
 It moves to the bottom right while debug information (F3) is shown.
 This works because the server sends you your own boat's packets too, so you can test alone.
 
-Settings are in `config/betterboats.json`, and changes apply as soon as you save the file:
+## Settings
+
+With [Mod Menu](https://modrinth.com/mod/modmenu) installed, select Better Boats in the mod list and press its settings
+button. Mod Menu is optional: the settings are also in `config/betterboats.json`, and changes apply as soon as you save
+the file.
+
+Keys to toggle the ghosts and the overlay can be bound in Options > Controls > Key Binds (unbound by default).
 
 | Option                 | Default | Meaning                                                      |
 |------------------------|---------|--------------------------------------------------------------|
+| `showGhosts`           | `true`  | Master switch for all ghosts                                 |
 | `ownVanillaGhost`      | `true`  | Red ghost of your boat                                       |
 | `ownPredictedGhost`    | `true`  | Blue ghost of your boat                                      |
 | `otherPredictedGhosts` | `true`  | Blue ghosts of other players' boats                          |
@@ -36,7 +43,6 @@ joining. Driving a boat yourself for a moment measures your part of it exactly.
 ## Planned features
 
 - Show other players' boats at their predicted position (client)
-- Settings screen, with Mod Menu support (client)
 - No rubber-banding of fast boats during short lag spikes (server)
 - More frequent position updates for boats (server)
 

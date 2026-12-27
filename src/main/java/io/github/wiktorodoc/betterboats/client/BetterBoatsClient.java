@@ -9,8 +9,10 @@ public final class BetterBoatsClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		BetterBoatsConfig.init();
+		BetterBoatsKeys.register();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			BetterBoatsConfig.reloadIfChanged();
+			BetterBoatsKeys.handlePresses(client);
 			BoatTracker.INSTANCE.tick(client);
 		});
 		GhostRenderer.register();

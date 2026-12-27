@@ -12,6 +12,13 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /** Settings in {@code config/betterboats.json}. Edits to the file apply while the game is running. */
 public final class BetterBoatsConfig {
+	public static final double MIN_HEIGHT_OFFSET = -5.0;
+	public static final double MAX_HEIGHT_OFFSET = 5.0;
+	public static final double MIN_OPACITY = 0.05;
+	public static final double MAX_OPACITY = 1.0;
+	public static final double MIN_DELAY_OFFSET_MS = -500.0;
+	public static final double MAX_DELAY_OFFSET_MS = 500.0;
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve(BetterBoats.MOD_ID + ".json");
 	private static final int TICKS_BETWEEN_CHECKS = 10;
@@ -20,6 +27,8 @@ public final class BetterBoatsConfig {
 	private static FileTime lastModified;
 	private static int ticksUntilCheck;
 
+	/** Master switch for all ghosts. Measuring continues without them. */
+	public boolean showGhosts = true;
 	/** Red ghost: your own boat as a player with your ping sees it in vanilla. */
 	public boolean ownVanillaGhost = true;
 	/** Blue ghost on your own boat: where a player with your ping and this mod would see you. */
@@ -74,7 +83,7 @@ public final class BetterBoatsConfig {
 		}
 	}
 
-	private static void save() {
+	public static void save() {
 		try {
 			Files.createDirectories(FILE.getParent());
 			Files.writeString(FILE, GSON.toJson(instance) + "\n");
@@ -85,9 +94,9 @@ public final class BetterBoatsConfig {
 	}
 
 	private void validate() {
-		ghostHeightOffset = clamp(ghostHeightOffset, -5.0, 5.0, 0.0);
-		ghostOpacity = clamp(ghostOpacity, 0.05, 1.0, 0.5);
-		delayOffsetMs = clamp(delayOffsetMs, -500.0, 500.0, 0.0);
+		ghostHeightOffset = clamp(ghostHeightOffset, MIN_HEIGHT_OFFSET, MAX_HEIGHT_OFFSET, 0.0);
+		ghostOpacity = clamp(ghostOpacity, MIN_OPACITY, MAX_OPACITY, 0.5);
+		delayOffsetMs = clamp(delayOffsetMs, MIN_DELAY_OFFSET_MS, MAX_DELAY_OFFSET_MS, 0.0);
 	}
 
 	private static double clamp(double value, double min, double max, double fallback) {

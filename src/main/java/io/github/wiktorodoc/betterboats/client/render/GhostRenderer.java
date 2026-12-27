@@ -67,11 +67,11 @@ public final class GhostRenderer {
 				Pose vanilla = own.vanilla().get(partialTicks);
 				own.measureVanilla(now, onScreen, vanilla);
 				predicted.ifPresent(pose -> own.measurePredicted(now, onScreen, pose));
-				if (config.ownVanillaGhost) {
+				if (config.showGhosts && config.ownVanillaGhost) {
 					addGhost(level, boat, vanilla, VANILLA_COLOR, config);
 				}
 			}
-			if (own != null ? config.ownPredictedGhost : config.otherPredictedGhosts) {
+			if (config.showGhosts && (own != null ? config.ownPredictedGhost : config.otherPredictedGhosts)) {
 				predicted.ifPresent(pose -> addGhost(level, boat, pose, PREDICTED_COLOR, config));
 			}
 		}
