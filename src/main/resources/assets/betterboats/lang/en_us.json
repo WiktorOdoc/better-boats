@@ -1,4 +1,5 @@
 {
+  "betterboats.overlay.speed": "Speed: %s %s",
   "betterboats.overlay.delay": "Packet delay: %s ms",
   "betterboats.overlay.delay.unknown": "Packet delay: drive to measure",
   "betterboats.overlay.predicted": "Predicted: %s blocks (max %s)",
@@ -24,6 +25,8 @@
   "betterboats.options.ghostOpacity.tooltip": "How solid the ghosts look.",
   "betterboats.options.overlay": "Sync Overlay",
   "betterboats.options.overlay.tooltip": "Delay and ghost error on the right while you drive. Can be bound to a key in Controls.",
+  "betterboats.options.speedUnit": "Speed Unit",
+  "betterboats.options.speedUnit.tooltip": "For your speed in the sync overlay. A block is a meter.",
   "betterboats.options.delayOffsetMs": "Delay Offset",
   "betterboats.options.delayOffsetMs.tooltip": "Added to the estimated packet delay. Raise it if blue ghosts are always behind, lower it if always ahead.",
   "betterboats.options.value.blocks": "%s blocks",

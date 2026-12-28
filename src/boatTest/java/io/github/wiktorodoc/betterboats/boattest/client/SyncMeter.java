@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -24,12 +25,15 @@ public final class SyncMeter {
 	// Over which time a change of the error counts as a jump
 	private static final double JUMP_MS = 200.0;
 	private static final double MIN_SPEED = 0.2;
+	/** Blocks per second. Slower, the other boat mostly stands, which only shows 0 everywhere */
+	private static final double REPORT_MIN_SPEED = 1.0;
 
 	/**
 	 * @param ahead negative if the prediction was behind
 	 * @param jumps how much the prediction's error changes within 0.2 seconds
 	 */
-	public record Summary(double vanilla, double predicted, double ahead, double jumps, double speed) {
+	public record Summary(double vanilla, double predicted, double ahead, double jumps, double speed, double fps,
+			double vanillaYaw, double predictedYaw) {
 	}
 
 	private final TruthLink truth;
@@ -37,6 +41,7 @@ public final class SyncMeter {
 	private final ArrayDeque<Measured> measured = new ArrayDeque<>();
 	private @Nullable Summary summary;
 	private double nextReport;
+	private int frames;
 
 	SyncMeter(TruthLink truth) {
 		this.truth = truth;
@@ -48,6 +53,7 @@ public final class SyncMeter {
 
 	void onFrame(ClientLevel level, DeltaTracker deltaTracker) {
 		double now = BoatTracker.nowMs();
+		frames++;
 		float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().runsNormally());
 		truth.receive();
 
@@ -58,11 +64,12 @@ public final class SyncMeter {
 			}
 			Vec3 onScreen = new Vec3(boat.xOld, boat.yOld, boat.zOld).lerp(boat.position(), partialTicks);
 			if (track.own() != null) {
-				truth.send(new Truth(now, onScreen, boat.getDeltaMovement(), boat.getYRot()));
+				truth.send(new Truth(now, onScreen, boat.getDeltaMovement(), boat.getYRot(partialTicks)));
 			} else {
 				Optional<Pose> predicted = track.predicted(now);
 				if (predicted.isPresent()) {
-					waitingForTruth.add(new Seen(now, onScreen, predicted.get().position()));
+					float vanillaYaw = boat.getYRot(partialTicks);
+					waitingForTruth.add(new Seen(now, onScreen, predicted.get().position(), vanillaYaw, predicted.get().yaw()));
 				}
 			}
 		}
@@ -83,13 +90,15 @@ public final class SyncMeter {
 		}
 		if (now >= nextReport) {
 			nextReport = now + REPORT_MS;
-			summary = summarize();
-			if (summary != null) {
+			summary = summarize(frames * 1000.0 / REPORT_MS);
+			frames = 0;
+			if (summary != null && summary.speed() >= REPORT_MIN_SPEED) {
 				BoatTest.report(String.format(Locale.ROOT,
-						"%-5s sees %-5s at %2.0f b/s | vanilla %5.2f blocks | predicted %5.2f (%+5.2f ahead, jumps %4.2f)",
+						"%-5s sees %-5s at %2.0f b/s | vanilla %5.2f blocks | predicted %5.2f (%+5.2f ahead, jumps %4.2f) | yaw off %4.1f / %4.1f | %3.0f fps",
 						BoatTest.isRider() ? BoatTest.RIDER_NAME : BoatTest.PLAYER_NAME,
 						BoatTest.isRider() ? BoatTest.PLAYER_NAME : BoatTest.RIDER_NAME,
-						summary.speed(), summary.vanilla(), summary.predicted(), summary.ahead(), summary.jumps()));
+						summary.speed(), summary.vanilla(), summary.predicted(), summary.ahead(), summary.jumps(),
+						summary.vanillaYaw(), summary.predictedYaw(), summary.fps()));
 			}
 		}
 	}
@@ -99,10 +108,11 @@ public final class SyncMeter {
 		Vec3 motion = new Vec3(real.velocity().x, 0.0, real.velocity().z);
 		double speed = motion.length();
 		double ahead = speed < MIN_SPEED ? 0.0 : error.dot(motion.scale(1.0 / speed));
-		return new Measured(seen.timeMs(), seen.vanilla().distanceTo(real.position()), error, ahead, speed * 20.0);
+		return new Measured(seen.timeMs(), seen.vanilla().distanceTo(real.position()), error, ahead, speed * 20.0,
+				Math.abs(Mth.wrapDegrees(seen.vanillaYaw() - real.yaw())), Math.abs(Mth.wrapDegrees(seen.predictedYaw() - real.yaw())));
 	}
 
-	private @Nullable Summary summarize() {
+	private @Nullable Summary summarize(double fps) {
 		if (measured.isEmpty()) {
 			return null;
 		}
@@ -110,6 +120,8 @@ public final class SyncMeter {
 		double predicted = 0.0;
 		double ahead = 0.0;
 		double speed = 0.0;
+		double vanillaYaw = 0.0;
+		double predictedYaw = 0.0;
 		double jumpsSquared = 0.0;
 		int jumps = 0;
 		ArrayDeque<Measured> recent = new ArrayDeque<>();
@@ -118,6 +130,8 @@ public final class SyncMeter {
 			predicted += each.error().length();
 			ahead += each.ahead();
 			speed += each.speed();
+			vanillaYaw += each.vanillaYaw();
+			predictedYaw += each.predictedYaw();
 			Measured before = null;
 			while (!recent.isEmpty() && recent.getFirst().timeMs() <= each.timeMs() - JUMP_MS) {
 				before = recent.removeFirst();
@@ -130,12 +144,14 @@ public final class SyncMeter {
 		}
 		int count = measured.size();
 		return new Summary(vanilla / count, predicted / count, ahead / count,
-				jumps == 0 ? 0.0 : Math.sqrt(jumpsSquared / jumps), speed / count);
+				jumps == 0 ? 0.0 : Math.sqrt(jumpsSquared / jumps), speed / count, fps,
+				vanillaYaw / count, predictedYaw / count);
 	}
 
-	private record Seen(double timeMs, Vec3 vanilla, Vec3 predicted) {
+	private record Seen(double timeMs, Vec3 vanilla, Vec3 predicted, float vanillaYaw, float predictedYaw) {
 	}
 
-	private record Measured(double timeMs, double vanilla, Vec3 error, double ahead, double speed) {
+	/** @param vanillaYaw how many degrees the boat is turned wrong */
+	private record Measured(double timeMs, double vanilla, Vec3 error, double ahead, double speed, double vanillaYaw, double predictedYaw) {
 	}
 }

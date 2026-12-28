@@ -2,23 +2,30 @@ package io.github.wiktorodoc.betterboats.client.prediction;
 
 import java.util.List;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Velocity and turn rate of a boat at its newest sample.
+ * Velocity and turn rate of a boat at its newest sample, and how the turn rate changes from then on.
  *
  * <p>One packet covers 2 to 4 of the driver's ticks depending on timing, so differences between packets are far too
  * noisy to use as derivatives. Instead, thrust and friction are taken as known, and only the velocity that best
  * explains all positions of the last {@value #WINDOW_MS} ms is fitted, with least squares.
  */
-record MotionEstimate(Vec3 velocity, double yawRate) {
+record MotionEstimate(Vec3 velocity, double yawRate, double turn) {
 	static final double WINDOW_MS = 600.0;
 
 	private static final double MS_PER_TICK = 50.0;
 	// Slightly above blue ice top speed (3.64), as bunched packets can make the fit much faster
 	private static final double MAX_SPEED = 4.0;
 	private static final double MAX_FALL_SPEED = 3.9;
-	private static final double MAX_YAW_RATE = 20.0;
-	private static final int YAW_SAMPLES = 3;
+	/** Faster turns can't be told apart from slower ones the other way, with packets 3 ticks apart. */
+	static final double MAX_YAW_RATE = 45.0;
+	/** Shorter than for the velocity, as turn keys change often. */
+	private static final double YAW_WINDOW_MS = 450.0;
+	private static final double[] TURN_CANDIDATES = {0.0, -1.0, 1.0};
+	private static final double[] NO_CANDIDATES = {0.0};
+	/** In squared degrees: how much better turning has to fit, as packets round the yaw to 1.4 degrees. */
+	private static final double TURN_PENALTY = 2.0;
 	private static final double MIN_FIT_TICKS = 0.4;
 	private static final double MIN_FRICTION = 0.5;
 	private static final double STOPPED_TICKS = 2.5;
@@ -31,12 +38,12 @@ record MotionEstimate(Vec3 velocity, double yawRate) {
 		for (int i = 0; i < count; i++) {
 			ticks[i] = (samples.get(i).timeMs() - newest.timeMs()) / MS_PER_TICK;
 		}
-		double yawRate = yawRate(samples, ticks);
+		Turning turning = turning(samples, ticks);
 		if (-ticks[0] < MIN_FIT_TICKS || hasStopped(samples, ticks)) {
-			return new MotionEstimate(Vec3.ZERO, yawRate);
+			return new MotionEstimate(Vec3.ZERO, turning.rate(), turning.turn());
 		}
 		Vec3 horizontal = horizontalVelocity(samples, ticks);
-		return new MotionEstimate(new Vec3(horizontal.x, verticalVelocity(samples, ticks), horizontal.z), yawRate);
+		return new MotionEstimate(new Vec3(horizontal.x, verticalVelocity(samples, ticks), horizontal.z), turning.rate(), turning.turn());
 	}
 
 	private static boolean hasStopped(List<Sample> samples, double[] ticks) {
@@ -74,7 +81,8 @@ record MotionEstimate(Vec3 velocity, double yawRate) {
 			}
 			Sample sample = samples.get(index);
 			double friction = Math.max(sample.friction(), MIN_FRICTION);
-			Vec3 thrust = BoatPhysics.acceleration(sample.thrust(), yawAt(samples, ticks, index, -k));
+			// Against a wall, vanilla stops the boat's movement into it every tick, so that thrust never adds up
+			Vec3 thrust = withoutContacts(BoatPhysics.acceleration(sample.thrust(), yawAt(samples, ticks, index, -k)), sample.contacts());
 			velocityFromThrust = velocityFromThrust.subtract(thrust).scale(1.0 / friction);
 			velocityFactor /= friction;
 		}
@@ -107,6 +115,12 @@ record MotionEstimate(Vec3 velocity, double yawRate) {
 		return speed > MAX_SPEED ? velocity.scale(MAX_SPEED / speed) : velocity;
 	}
 
+	private static Vec3 withoutContacts(Vec3 thrust, int contacts) {
+		double x = thrust.x > 0.0 && (contacts & Terrain.POSITIVE_X) != 0 || thrust.x < 0.0 && (contacts & Terrain.NEGATIVE_X) != 0 ? 0.0 : thrust.x;
+		double z = thrust.z > 0.0 && (contacts & Terrain.POSITIVE_Z) != 0 || thrust.z < 0.0 && (contacts & Terrain.NEGATIVE_Z) != 0 ? 0.0 : thrust.z;
+		return new Vec3(x, thrust.y, z);
+	}
+
 	private static double yawAt(List<Sample> samples, double[] ticks, int index, double tick) {
 		if (index + 1 >= samples.size() || ticks[index + 1] <= ticks[index]) {
 			return samples.get(index).yaw();
@@ -131,24 +145,102 @@ record MotionEstimate(Vec3 velocity, double yawRate) {
 		return 0.0;
 	}
 
-	private static double yawRate(List<Sample> samples, double[] ticks) {
-		int first = Math.max(0, samples.size() - YAW_SAMPLES);
-		int count = samples.size() - first;
+	/**
+	 * The turn speed is fitted like the velocity: going back from the newest sample,
+	 * {@code yaw(k) = end + turnSpeed * a(k) + b(k)}, with {@code a} from friction and {@code b} from the turn keys.
+	 * Where the keys can't be told, each of "left", "none" and "right" is tried and the best fit wins.
+	 */
+	private static Turning turning(List<Sample> samples, double[] ticks) {
+		int count = samples.size();
+		int first = count - 1;
+		while (first > 0 && -ticks[first - 1] <= YAW_WINDOW_MS / MS_PER_TICK) {
+			first--;
+		}
+		double newestTurn = samples.getLast().turn();
 		if (-ticks[first] < MIN_FIT_TICKS) {
-			return 0.0;
+			return new Turning(0.0, Double.isNaN(newestTurn) ? 0.0 : newestTurn);
 		}
-		double meanTick = 0.0;
-		double meanYaw = 0.0;
-		for (int i = first; i < samples.size(); i++) {
-			meanTick += ticks[i] / count;
-			meanYaw += samples.get(i).yaw() / count;
+		boolean unknown = false;
+		for (int i = first; i < count; i++) {
+			unknown |= Double.isNaN(samples.get(i).turn());
 		}
-		double covariance = 0.0;
-		double variance = 0.0;
-		for (int i = first; i < samples.size(); i++) {
-			covariance += (ticks[i] - meanTick) * (samples.get(i).yaw() - meanYaw);
-			variance += (ticks[i] - meanTick) * (ticks[i] - meanTick);
+		Fit best = null;
+		double bestTurn = 0.0;
+		for (double candidate : unknown ? TURN_CANDIDATES : NO_CANDIDATES) {
+			Fit fit = fitYaw(samples, ticks, first, candidate);
+			if (fit != null && (best == null
+					|| fit.error() + TURN_PENALTY * Math.abs(candidate) < best.error() + TURN_PENALTY * Math.abs(bestTurn))) {
+				best = fit;
+				bestTurn = candidate;
+			}
 		}
-		return variance < 1.0e-3 ? 0.0 : Math.clamp(covariance / variance, -MAX_YAW_RATE, MAX_YAW_RATE);
+		double turn = Double.isNaN(newestTurn) ? bestTurn : newestTurn;
+		return new Turning(best == null ? 0.0 : Math.clamp(best.rate(), -MAX_YAW_RATE, MAX_YAW_RATE), turn);
+	}
+
+	/** @param unknownTurn used where the paddles don't tell */
+	private static @Nullable Fit fitYaw(List<Sample> samples, double[] ticks, int first, double unknownTurn) {
+		int count = samples.size();
+		int steps = (int) Math.ceil(-ticks[first]) + 1;
+		double[] a = new double[steps + 1];
+		double[] b = new double[steps + 1];
+		double rateFactor = 1.0;
+		double rateFromTurning = 0.0;
+		int index = count - 1;
+		for (int k = 0; k < steps; k++) {
+			a[k + 1] = a[k] - rateFactor;
+			b[k + 1] = b[k] - rateFromTurning;
+			while (index > first && ticks[index] > -k) {
+				index--;
+			}
+			Sample sample = samples.get(index);
+			double friction = Math.max(sample.friction(), MIN_FRICTION);
+			double turn = Double.isNaN(sample.turn()) ? unknownTurn : sample.turn();
+			rateFromTurning = (rateFromTurning - turn) / friction;
+			rateFactor /= friction;
+		}
+
+		double newestYaw = samples.getLast().yaw();
+		int n = count - first;
+		double[] coefficients = new double[n];
+		double[] moved = new double[n];
+		double sumA = 0.0;
+		double sumAA = 0.0;
+		double sumY = 0.0;
+		double sumAY = 0.0;
+		for (int i = first; i < count; i++) {
+			int before = Math.min((int) -ticks[i], steps - 1);
+			double part = -ticks[i] - before;
+			double coefficient = a[before] + (a[before + 1] - a[before]) * part;
+			double y = samples.get(i).yaw() - newestYaw - (b[before] + (b[before + 1] - b[before]) * part);
+			coefficients[i - first] = coefficient;
+			moved[i - first] = y;
+			sumA += coefficient;
+			sumAA += coefficient * coefficient;
+			sumY += y;
+			sumAY += coefficient * y;
+		}
+		double determinant = n * sumAA - sumA * sumA;
+		if (determinant < 1.0e-6) {
+			return null;
+		}
+		double rate = (n * sumAY - sumA * sumY) / determinant;
+		double offset = (sumY - rate * sumA) / n;
+		double error = 0.0;
+		for (int i = 0; i < n; i++) {
+			double residual = moved[i] - offset - rate * coefficients[i];
+			error += residual * residual;
+		}
+		return new Fit(rate, error);
+	}
+
+	private record Fit(double rate, double error) {
+	}
+
+	/**
+	 * @param rate degrees per tick at the newest sample
+	 * @param turn how the rate changes every tick from then on
+	 */
+	private record Turning(double rate, double turn) {
 	}
 }

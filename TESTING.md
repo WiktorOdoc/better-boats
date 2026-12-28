@@ -18,19 +18,34 @@ from where it really is, in vanilla and as predicted by Better Boats (the blue g
 
 | Command                                             | Effect                                                  |
 |-----------------------------------------------------|---------------------------------------------------------|
-| `/boattest oval [speed]`                            | Straight to 60 blocks/s, U-turn, and back (default)     |
+| `/boattest oval [speed]`                            | Straight to 50 blocks/s, U-turn, and back (default)     |
 | `/boattest figure8 [speed]`                         | Figure 8 at 30 blocks/s                                 |
 | `/boattest straight [speed]`                        | Straight on, at up to 72 blocks/s                       |
+| `/boattest crash [speed]`                           | The oval, with empty boats in the rider's lane          |
+| `/boattest wall [speed]`                            | Scrapes along a wall, turned into it at changing angles |
 | `/boattest pace`                                    | Rides beside you (gets a little extra acceleration)     |
 | `/boattest ram`                                     | Rams you, works best standing or slow                   |
 | `/boattest idle`                                    | Stands still                                            |
 | `/boattest reset`                                   | Both back to the start                                  |
+| `/boattest ice <blue\|packed>`                      | Track made of blue ice, or packed ice (slower, tighter) |
+| `/boattest autopilot <on\|off>`                     | Your game drives the pattern too, in its own lane       |
 | `/boattest lag <you\|rider\|both> <ms> [jitter]`    | One-way lag (default 50 ms + up to 30 ms jitter)        |
 | `/boattest stall <you\|rider\|both> <ms> [every]`   | Freezes uploads periodically                            |
 | `/boattest view <you\|rider>`                       | Optional: point the rider window's camera at you        |
 | `/boattest status`                                  | Current pattern and lag                                 |
 
-Start options: `./gradlew runBoatTest -Ppattern=figure8 -Plag=20 -Pjitter=5`
+Start options: `./gradlew runBoatTest -Ppattern=figure8 -Plag=20 -Pjitter=5 -Pice=packed -Pautopilot=true`
+
+Speeds the ice can't reach are lowered, for example the oval turns at 37 blocks/s on packed ice, and the figure 8 goes
+at most 27. With the autopilot on, the rider also measures how it sees you, so the terminal shows both directions. The
+autopilot only drives patterns that begin at the start.
+
+Every 5 seconds, each game reports in the terminal how far the other boat was off on its screen: in vanilla and
+predicted, how much the prediction was ahead, how much it jumped, how many degrees the boat was turned wrong
+(vanilla / predicted), and the frame rate.
+
+Hitting boats often makes the server log "moved wrongly!": vanilla's server checks each move against its own copy of
+the world, where the other boat isn't exactly where the driver saw it, and sends the driver back.
 
 Files are in `run/boatTest/<version>/` (logs, options, mods folders). The world is new on every run.
 The server runs in offline mode and only accepts connections from your own PC.

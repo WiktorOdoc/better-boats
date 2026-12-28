@@ -3,6 +3,7 @@ package io.github.wiktorodoc.betterboats.client;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import com.google.gson.annotations.SerializedName;
 import io.github.wiktorodoc.betterboats.BetterBoats;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,6 +37,8 @@ public final class BetterBoatsConfig {
 	/** Blue ghosts for other players' boats: where they probably are right now. */
 	public boolean otherPredictedGhosts = true;
 	public boolean overlay = true;
+	/** For the speed in the overlay. A block is a meter. */
+	public SpeedUnit speedUnit = SpeedUnit.METERS_PER_SECOND;
 	/** Added to the estimated packet delay. Higher moves blue ghosts further ahead. */
 	public double delayOffsetMs = 0.0;
 	/** Blocks to raise the ghosts by. Purely visual, doesn't count towards the measured error. */
@@ -97,6 +100,25 @@ public final class BetterBoatsConfig {
 		ghostHeightOffset = clamp(ghostHeightOffset, MIN_HEIGHT_OFFSET, MAX_HEIGHT_OFFSET, 0.0);
 		ghostOpacity = clamp(ghostOpacity, MIN_OPACITY, MAX_OPACITY, 0.5);
 		delayOffsetMs = clamp(delayOffsetMs, MIN_DELAY_OFFSET_MS, MAX_DELAY_OFFSET_MS, 0.0);
+		if (speedUnit == null) {
+			speedUnit = SpeedUnit.METERS_PER_SECOND; // Unknown in the file
+		}
+	}
+
+	public enum SpeedUnit {
+		@SerializedName("m/s")
+		METERS_PER_SECOND("m/s", 20.0),
+		@SerializedName("km/h")
+		KILOMETERS_PER_HOUR("km/h", 72.0);
+
+		public final String label;
+		/** From blocks per tick. */
+		public final double perBlockPerTick;
+
+		SpeedUnit(String label, double perBlockPerTick) {
+			this.label = label;
+			this.perBlockPerTick = perBlockPerTick;
+		}
 	}
 
 	private static double clamp(double value, double min, double max, double fallback) {

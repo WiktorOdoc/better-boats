@@ -32,7 +32,8 @@ import java.util.stream.Stream;
  */
 public final class BoatTestLauncher {
 	private static final String MARKER = "[boat test] ";
-	private static final Set<String> PATTERNS = Set.of("oval", "figure8", "straight", "pace", "ram", "idle");
+	private static final Set<String> PATTERNS = Set.of("oval", "figure8", "straight", "crash", "wall", "pace", "ram", "idle");
+	private static final Set<String> ICE = Set.of("blue", "packed");
 	private static final String FAILURE = "FAILED: ";
 	private static final long SERVER_TIMEOUT_SECONDS = 300;
 	private static final long CLIENT_TIMEOUT_SECONDS = 300;
@@ -43,6 +44,8 @@ public final class BoatTestLauncher {
 	private final String pattern;
 	private final String lag;
 	private final String jitter;
+	private final String ice;
+	private final String autopilot;
 
 	private final List<Child> children = new ArrayList<>();
 	private final CountDownLatch serverReady = new CountDownLatch(1);
@@ -57,6 +60,8 @@ public final class BoatTestLauncher {
 		pattern = args[2];
 		lag = args[3];
 		jitter = args[4];
+		ice = args[5];
+		autopilot = args[6];
 	}
 
 	public static void main(String[] args) throws Exception {
@@ -66,6 +71,14 @@ public final class BoatTestLauncher {
 	private int run() throws Exception {
 		if (!PATTERNS.contains(pattern)) {
 			say("Unknown pattern '" + pattern + "', use one of " + PATTERNS.stream().sorted().toList());
+			return 1;
+		}
+		if (!ICE.contains(ice)) {
+			say("Unknown ice '" + ice + "', use one of " + ICE.stream().sorted().toList());
+			return 1;
+		}
+		if (!autopilot.equals("true") && !autopilot.equals("false")) {
+			say("-Pautopilot is true or false");
 			return 1;
 		}
 		if (!isMilliseconds(lag) || !isMilliseconds(jitter)) {
@@ -249,6 +262,8 @@ public final class BoatTestLauncher {
 		args.add("-Dboattest.pattern=" + pattern);
 		args.add("-Dboattest.lag=" + lag);
 		args.add("-Dboattest.jitter=" + jitter);
+		args.add("-Dboattest.ice=" + ice);
+		args.add("-Dboattest.autopilot=" + autopilot);
 		args.add("-Dboattest.launcher=" + ProcessHandle.current().pid());
 		args.add("-Dboattest.launcher.started=" + startMillis(ProcessHandle.current()));
 		args.addAll(extraJvmArgs);

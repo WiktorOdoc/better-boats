@@ -20,10 +20,13 @@ final class CompanionRoute implements Route {
 	private static final double MOVING_SPEED_SQR = 0.2 * 0.2;
 
 	private final boolean ram;
+	/** How much of the speed the ice takes away every tick. */
+	private final double drag;
 	private int ticks;
 
-	CompanionRoute(boolean ram) {
+	CompanionRoute(boolean ram, double drag) {
 		this.ram = ram;
+		this.drag = drag;
 	}
 
 	@Override
@@ -53,7 +56,7 @@ final class CompanionRoute implements Route {
 		Vec3 error = player.position().add(side.scale(offset)).subtract(position);
 		Vec3 acceleration = new Vec3(error.x, 0.0, error.z).scale(POSITION_PULL)
 				.add(new Vec3(motion.x - velocity.x, 0.0, motion.z - velocity.z).scale(VELOCITY_PULL))
-				.add(motion.scale(DRAG));
+				.add(motion.scale(drag));
 		return acceleration;
 	}
 

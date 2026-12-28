@@ -42,6 +42,16 @@ public final class VanillaInterpolation {
 		}
 	}
 
+	/** Where it is at the end of this tick. */
+	Vec3 position() {
+		return current.position();
+	}
+
+	/** In blocks per tick. */
+	Vec3 velocity() {
+		return current.position().subtract(previous.position());
+	}
+
 	public Pose get(float partialTicks) {
 		return between(previous, current, partialTicks);
 	}

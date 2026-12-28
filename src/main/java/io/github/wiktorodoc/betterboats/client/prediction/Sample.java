@@ -8,9 +8,15 @@ import net.minecraft.world.phys.Vec3;
  * @param timeMs when it arrived
  * @param yaw unwrapped, so it can go beyond 360
  * @param thrust from the paddles, starting at this sample
+ * @param turn from the paddles, starting at this sample, see {@link BoatPhysics#turn}
+ * @param contacts sides touching blocks, see {@link Terrain#contacts}
  */
-record Sample(double timeMs, Vec3 position, double yaw, double thrust, double friction, boolean supported) {
-	Sample withThrust(double newThrust) {
-		return new Sample(timeMs, position, yaw, newThrust, friction, supported);
+record Sample(double timeMs, Vec3 position, double yaw, double thrust, double turn, double friction, boolean supported, int contacts) {
+	Sample withInput(double newThrust, double newTurn) {
+		return new Sample(timeMs, position, yaw, newThrust, newTurn, friction, supported, contacts);
+	}
+
+	Sample at(double newTimeMs) {
+		return new Sample(newTimeMs, position, yaw, thrust, turn, friction, supported, contacts);
 	}
 }

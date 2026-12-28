@@ -21,8 +21,11 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: 25
-      - name: Build with Gradle
-        run: ./gradlew build
+      # One jar per Minecraft version, they have different names. Keep in sync with build.yml
+      - name: Build for 26.3
+        run: ./gradlew build "-Pminecraft_version=26.3" "-Pfabric_api_version=0.170.0+26.3"
+      - name: Build for 26.4.1
+        run: ./gradlew build "-Pminecraft_version=26.4.1" "-Pfabric_api_version=0.170.1+26.4.1"
       - name: Attach JARs to release
         env:
           GH_TOKEN: ${{ github.token }}

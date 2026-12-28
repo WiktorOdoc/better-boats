@@ -9,9 +9,6 @@ import org.jspecify.annotations.Nullable;
  * accelerate to.
  */
 interface Route {
-	/** How much of the speed blue ice takes away every tick. */
-	double DRAG = 1.0 - 0.989;
-
 	/**
 	 * @param velocity in blocks per tick
 	 * @param player where you really are, null if unknown

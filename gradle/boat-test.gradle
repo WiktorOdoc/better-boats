@@ -61,7 +61,10 @@ tasks.register('runBoatTest', JavaExec) {
 	def settings = [
 			pattern: findProperty('pattern') ?: 'oval',
 			lag    : findProperty('lag') ?: '50',
-			jitter : findProperty('jitter') ?: '30'
+			jitter : findProperty('jitter') ?: '30',
+			ice    : findProperty('ice') ?: 'blue',
+			// Your game drives the pattern too, to also measure how the rider sees you
+			autopilot: findProperty('autopilot') ?: 'false'
 	]
 
 	doFirst {
@@ -81,7 +84,7 @@ tasks.register('runBoatTest', JavaExec) {
 			lines.addAll(programArgs)
 			new File(launchDir, "${role}.txt").setText(lines.join('\n'), 'UTF-8')
 		}
-		args testRoot.absolutePath, testDir.absolutePath, settings.pattern, settings.lag, settings.jitter
+		args testRoot.absolutePath, testDir.absolutePath, settings.pattern, settings.lag, settings.jitter, settings.ice, settings.autopilot
 	}
 }
 

@@ -19,20 +19,23 @@ final class LaneRoute implements Route {
 	private final double firstLane;
 	private final double targetSpeed;
 	private final boolean turnsAround;
+	/** How much of the speed the ice takes away every tick. */
+	private final double drag;
 	private int direction = 1;
 
-	private LaneRoute(Vec3 start, double targetSpeed, boolean turnsAround) {
+	private LaneRoute(Vec3 start, double targetSpeed, boolean turnsAround, double drag) {
 		this.firstLane = start.x;
 		this.targetSpeed = targetSpeed;
 		this.turnsAround = turnsAround;
+		this.drag = drag;
 	}
 
-	static LaneRoute oval(Vec3 start, double turnSpeed) {
-		return new LaneRoute(start, turnSpeed, true);
+	static LaneRoute oval(Vec3 start, double turnSpeed, double drag) {
+		return new LaneRoute(start, turnSpeed, true, drag);
 	}
 
-	static LaneRoute straight(Vec3 start, double speed) {
-		return new LaneRoute(start, speed, false);
+	static LaneRoute straight(Vec3 start, double speed, double drag) {
+		return new LaneRoute(start, speed, false, drag);
 	}
 
 	@Override
@@ -47,7 +50,7 @@ final class LaneRoute implements Route {
 		if (turnsAround) {
 			along = remaining * direction; // Full throttle, always
 		} else {
-			along = Math.clamp((targetSpeed - velocity.z) * SPEED_PULL + velocity.z * DRAG, -remaining, remaining);
+			along = Math.clamp((targetSpeed - velocity.z) * SPEED_PULL + velocity.z * drag, -remaining, remaining);
 		}
 		return new Vec3(sideways, 0.0, along);
 	}

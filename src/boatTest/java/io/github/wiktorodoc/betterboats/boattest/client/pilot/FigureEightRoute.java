@@ -18,14 +18,17 @@ final class FigureEightRoute implements Route {
 	private final Vec3 start;
 	private final double speed;
 	private final double radius;
+	/** How much of the speed the ice takes away every tick. */
+	private final double drag;
 	private int side = 1;
 	private double travelled;
 	private double lastAngle = Double.NaN;
 
-	FigureEightRoute(Vec3 start, double speed) {
+	FigureEightRoute(Vec3 start, double speed, double drag) {
 		this.start = start;
 		this.speed = speed;
-		double forTurning = Math.sqrt(Math.max(1.0e-4, USABLE_THRUST * USABLE_THRUST - speed * DRAG * speed * DRAG));
+		this.drag = drag;
+		double forTurning = Math.sqrt(Math.max(1.0e-4, USABLE_THRUST * USABLE_THRUST - speed * drag * speed * drag));
 		this.radius = Math.max(MIN_RADIUS, speed * speed / forTurning);
 	}
 
@@ -53,7 +56,7 @@ final class FigureEightRoute implements Route {
 		double inwards = Math.clamp(along * along / radius + (distance - radius) * RADIUS_PULL + apart * RADIUS_DAMPING,
 				-Steering.MAX_THRUST, Steering.MAX_THRUST);
 		double remaining = Math.sqrt(Steering.MAX_THRUST * Steering.MAX_THRUST - inwards * inwards);
-		double push = Math.clamp((speed - along) * SPEED_PULL + along * DRAG, -remaining, remaining);
+		double push = Math.clamp((speed - along) * SPEED_PULL + along * drag, -remaining, remaining);
 		return outwards.scale(-inwards).add(forwards.scale(push));
 	}
 }

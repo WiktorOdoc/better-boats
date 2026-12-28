@@ -7,6 +7,7 @@ import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.network.protocol.ping.ClientboundPongResponsePacket;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.spongepowered.asm.mixin.Mixin;
@@ -49,6 +50,12 @@ public abstract class ClientPacketListenerMixin {
 		if (left != null || right != null) {
 			BoatTracker.INSTANCE.onPaddlePacket(boat, left, right);
 		}
+	}
+
+	// On the network thread, like vanilla handles it, so the time isn't rounded to frames
+	@Inject(method = "handlePongResponse", at = @At("HEAD"))
+	private void betterboats$onPong(ClientboundPongResponsePacket packet, CallbackInfo ci) {
+		BoatTracker.INSTANCE.pings().onPong(packet.time());
 	}
 
 	@Inject(method = "handleTeleportEntity", at = @At("RETURN"))

@@ -78,6 +78,9 @@ public final class SyncOverlay {
 		}
 
 		List<Line> lines = new ArrayList<>();
+		BetterBoatsConfig.SpeedUnit unit = BetterBoatsConfig.get().speedUnit;
+		double speed = track.boat().getDeltaMovement().horizontalDistance() * unit.perBlockPerTick;
+		lines.add(new Line(Component.translatable("betterboats.overlay.speed", String.format("%.2f", speed), unit.label), TEXT_COLOR));
 		OptionalDouble delay = BoatTracker.INSTANCE.echoDelay().get();
 		lines.add(new Line(delay.isPresent()
 				? Component.translatable("betterboats.overlay.delay", Math.round(delay.getAsDouble()))

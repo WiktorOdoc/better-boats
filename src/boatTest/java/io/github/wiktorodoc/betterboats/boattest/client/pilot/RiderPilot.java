@@ -9,7 +9,10 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Drives the rider's boat, instead of the keyboard. */
+/**
+ * Drives the rider's boat, instead of the keyboard. In your game it only drives with the autopilot on, and then the
+ * same pattern in your own lane, so that the rider's side can be measured too.
+ */
 public final class RiderPilot {
 	private static final double TICKS_PER_SECOND = 20.0;
 	private static final double MAX_ASSISTED_SPEED = 3.8;
@@ -17,31 +20,49 @@ public final class RiderPilot {
 	private static final double TRUTH_VALID_MS = 1000.0;
 
 	private final TruthLink truth;
+	private final boolean isRider;
 	private final Steering steering = new Steering();
 	private @Nullable Route route;
+	/** Whether this pilot has the keys. Your own keys work while it doesn't. */
+	private boolean driving;
 	private int run = -1;
 
-	public RiderPilot(TruthLink truth) {
+	public RiderPilot(TruthLink truth, boolean isRider) {
 		this.truth = truth;
+		this.isRider = isRider;
 	}
 
 	public void follow(DrivePayload payload) {
-		if (payload.run() == run) {
+		boolean shouldDrive = isRider || payload.autopilot();
+		if (payload.run() == run && shouldDrive == driving) {
 			return; // Only the view changed
 		}
 		run = payload.run();
+		driving = shouldDrive;
+		Pattern pattern = Pattern.byId(payload.pattern());
+		if (!driving || (!isRider && !pattern.fromStart)) {
+			route = null; // Your autopilot only drives patterns with their own start, the others are relative to you
+			return;
+		}
+		Vec3 start = isRider ? payload.start() : payload.playerStart();
 		double speed = payload.speed() / TICKS_PER_SECOND;
-		route = switch (Pattern.byId(payload.pattern())) {
-			case OVAL -> LaneRoute.oval(payload.start(), speed);
-			case FIGURE8 -> new FigureEightRoute(payload.start(), speed);
-			case STRAIGHT -> LaneRoute.straight(payload.start(), speed);
-			case PACE -> new CompanionRoute(false);
-			case RAM -> new CompanionRoute(true);
+		double drag = 1.0 - payload.friction();
+		route = switch (pattern) {
+			case OVAL, CRASH -> LaneRoute.oval(start, speed, drag);
+			case FIGURE8 -> new FigureEightRoute(start, speed, drag);
+			case STRAIGHT -> LaneRoute.straight(start, speed, drag);
+			// Your wall is on the other side, away from the rider
+			case WALL -> new WallRoute(speed, isRider ? 1 : -1);
+			case PACE -> new CompanionRoute(false, drag);
+			case RAM -> new CompanionRoute(true, drag);
 			case IDLE -> null;
 		};
 	}
 
 	public void drive(AbstractBoat boat) {
+		if (!driving) {
+			return;
+		}
 		Steering.Keys keys = Steering.Keys.NONE;
 		if (route != null) {
 			Vec3 velocity = boat.getDeltaMovement();

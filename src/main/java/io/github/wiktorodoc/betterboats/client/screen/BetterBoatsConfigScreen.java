@@ -41,7 +41,7 @@ public final class BetterBoatsConfigScreen extends OptionsSubScreen {
 						step -> Component.translatable(KEY + "value.percent", step * OPACITY_STEP_PERCENT)));
 
 		list.addHeader(Component.translatable(KEY + "header.measuring"));
-		list.addBig(toggle("overlay", config -> config.overlay, (config, value) -> config.overlay = value));
+		list.addSmall(toggle("overlay", config -> config.overlay, (config, value) -> config.overlay = value), speedUnit());
 		list.addBig(slider("delayOffsetMs", BetterBoatsConfig.MIN_DELAY_OFFSET_MS, BetterBoatsConfig.MAX_DELAY_OFFSET_MS, DELAY_STEP_MS,
 				config -> config.delayOffsetMs, (config, value) -> config.delayOffsetMs = value,
 				step -> Component.translatable(KEY + "value.ms", step * DELAY_STEP_MS)));
@@ -52,6 +52,17 @@ public final class BetterBoatsConfigScreen extends OptionsSubScreen {
 			setter.accept(BetterBoatsConfig.get(), value);
 			changed = true;
 		});
+	}
+
+	private OptionInstance<Boolean> speedUnit() {
+		return OptionInstance.createBoolean(KEY + "speedUnit", tooltip("speedUnit"),
+				(caption, kmh) -> Options.genericValueLabel(caption, Component.literal(
+						(kmh ? BetterBoatsConfig.SpeedUnit.KILOMETERS_PER_HOUR : BetterBoatsConfig.SpeedUnit.METERS_PER_SECOND).label)),
+				BetterBoatsConfig.get().speedUnit == BetterBoatsConfig.SpeedUnit.KILOMETERS_PER_HOUR,
+				kmh -> {
+					BetterBoatsConfig.get().speedUnit = kmh ? BetterBoatsConfig.SpeedUnit.KILOMETERS_PER_HOUR : BetterBoatsConfig.SpeedUnit.METERS_PER_SECOND;
+					changed = true;
+				});
 	}
 
 	/** A slider over whole steps, as vanilla's only has integer ranges. */

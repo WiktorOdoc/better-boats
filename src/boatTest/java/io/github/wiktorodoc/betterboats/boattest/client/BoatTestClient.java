@@ -47,9 +47,7 @@ public final class BoatTestClient implements ClientModInitializer {
 
 		TruthLink truth = TruthLink.open();
 		meter = new SyncMeter(truth);
-		if (BoatTest.isRider()) {
-			pilot = new RiderPilot(truth);
-		}
+		pilot = new RiderPilot(truth, BoatTest.isRider());
 
 		ClientPlayNetworking.registerGlobalReceiver(DrivePayload.TYPE, (payload, context) -> {
 			drive = payload;

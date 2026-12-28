@@ -58,8 +58,12 @@ public final class GhostRenderer {
 			if (boat.level() != level || boat.isRemoved()) {
 				continue;
 			}
-			Optional<Pose> predicted = track.predicted(now);
 			OwnBoatTrack own = track.own();
+			boolean showPredicted = config.showGhosts && (own != null ? config.ownPredictedGhost : config.otherPredictedGhosts);
+			if (own == null && !showPredicted) {
+				continue; // Nothing to draw. Your own boat is predicted anyway, for the overlay's numbers
+			}
+			Optional<Pose> predicted = track.predicted(now);
 			if (own != null) {
 				float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(boat));
 				Vec3 onScreen = new Vec3(boat.xOld, boat.yOld, boat.zOld).lerp(boat.position(), partialTicks);
@@ -71,7 +75,7 @@ public final class GhostRenderer {
 					addGhost(level, boat, vanilla, VANILLA_COLOR, config);
 				}
 			}
-			if (config.showGhosts && (own != null ? config.ownPredictedGhost : config.otherPredictedGhosts)) {
+			if (showPredicted) {
 				predicted.ifPresent(pose -> addGhost(level, boat, pose, PREDICTED_COLOR, config));
 			}
 		}

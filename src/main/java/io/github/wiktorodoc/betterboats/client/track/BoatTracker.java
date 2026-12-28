@@ -11,7 +11,8 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Follows player-driven boats on the client. Never changes entities or sends anything.
+ * Follows player-driven boats on the client. Never changes entities. The only thing it sends is a ping request once
+ * a second while there are boats to follow, like vanilla's debug ping chart does.
  *
  * <p>The server also sends you the packets of the boat you drive. Vanilla ignores them, but they show exactly what
  * other players receive about you.
@@ -22,6 +23,7 @@ public final class BoatTracker {
 
 	private final Map<Integer, BoatTrack> tracks = new HashMap<>();
 	private final PacketDelay echoDelay = new PacketDelay();
+	private final PingMonitor pings = new PingMonitor();
 	private @Nullable ClientLevel level;
 	private @Nullable BoatTrack ownTrack;
 
@@ -39,6 +41,7 @@ public final class BoatTracker {
 			tracks.clear();
 			if (level == null) {
 				echoDelay.clear(); // Disconnected, the next server has a different delay
+				pings.clear();
 			}
 		}
 		ownTrack = null;
@@ -58,12 +61,15 @@ public final class BoatTracker {
 
 		double now = nowMs();
 		tracks.values().forEach(track -> track.tick(now));
+		if (!tracks.isEmpty() && client.getConnection() != null && !client.hasSingleplayerServer()) {
+			pings.tick(client.getConnection());
+		}
 	}
 
 	/** @param yaw null if the packet had no rotation */
 	public void onMovementPacket(@Nullable Entity entity, boolean hasPosition, @Nullable Float yaw) {
 		if (entity instanceof AbstractBoat boat && boat.level() == level && BetterBoats.isPlayerDrivenBoat(boat)) {
-			trackOf(boat).onMovement(nowMs(), hasPosition, yaw, echoDelay);
+			trackOf(boat).onMovement(nowMs(), hasPosition, yaw, echoDelay, pings);
 		}
 	}
 
@@ -100,6 +106,10 @@ public final class BoatTracker {
 
 	public @Nullable BoatTrack ownTrack() {
 		return ownTrack;
+	}
+
+	public PingMonitor pings() {
+		return pings;
 	}
 
 	public PacketDelay echoDelay() {

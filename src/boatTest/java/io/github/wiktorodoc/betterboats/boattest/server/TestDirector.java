@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
 import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
+import io.github.wiktorodoc.betterboats.boattest.common.Ice;
 import io.github.wiktorodoc.betterboats.boattest.common.Pattern;
 import io.github.wiktorodoc.betterboats.boattest.common.ProcessWatchdog;
 import io.github.wiktorodoc.betterboats.boattest.mixin.ConnectionAccessor;
@@ -15,14 +16,18 @@ import io.github.wiktorodoc.betterboats.boattest.mixin.ServerCommonPacketListene
 import io.netty.channel.Channel;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -32,6 +37,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -45,6 +55,18 @@ public final class TestDirector {
 	private static final int TICKS_BEFORE_MOUNT = 40;
 	private static final int REMOUNT_CHECK_TICKS = 100;
 	private static final int DAYLIGHT_TICKS = 6000;
+	/** The top layer of the flat world, right below the boats. */
+	private static final int ICE_Y = -61;
+	/** Like the server's view distance, so what you see is converted too. */
+	private static final int ICE_RADIUS_CHUNKS = 16;
+	/** Beside the start lanes for the wall pattern: the rider's towards +X, yours towards -X. */
+	private static final int[] WALL_X = {3, -8};
+	private static final int WALL_LENGTH = 400;
+	/** Empty boats in the rider's first lane for the crash pattern, this far apart along Z. */
+	private static final int OBSTACLE_SPACING = 40;
+	private static final int OBSTACLES = 6;
+	/** Per tick, so switching doesn't freeze the server. */
+	private static final int CHUNKS_PER_TICK = 48;
 
 	private final SimulatedLag riderLag;
 	private final SimulatedLag playerLag;
@@ -52,10 +74,16 @@ public final class TestDirector {
 	private Pattern pattern = Pattern.byId(System.getProperty("boattest.pattern", Pattern.OVAL.id));
 	private int speed = pattern.defaultSpeed;
 	private boolean followPlayer = false;
+	private boolean autopilot = Boolean.getBoolean("boattest.autopilot");
+	private Ice ice = Ice.byId(System.getProperty("boattest.ice", Ice.BLUE.id));
+	/** Chunks whose ice is already {@link #ice}. */
+	private final Set<Long> iceDone = new HashSet<>();
 	private int run;
 	private int tick;
 	private int setupTick = -1;
 	private boolean setupIncludesPlayer;
+	private boolean wallsBuilt;
+	private final List<AbstractBoat> obstacles = new ArrayList<>();
 	private @Nullable Vec3 riderPlace;
 	private @Nullable AbstractBoat riderBoat;
 	private @Nullable AbstractBoat playerBoat;
@@ -104,6 +132,7 @@ public final class TestDirector {
 		if (tick % DAYLIGHT_TICKS == 0) {
 			keepDaylight(server);
 		}
+		convertIce(server);
 		ServerPlayer rider = find(server, BoatTest.RIDER_NAME);
 		ServerPlayer player = find(server, BoatTest.PLAYER_NAME);
 		if (rider == null || player == null) {
@@ -134,6 +163,12 @@ public final class TestDirector {
 	private void setUp(MinecraftServer server, ServerPlayer rider, ServerPlayer player) {
 		ServerLevel level = server.overworld();
 		if (setupTick == 0) {
+			if ((pattern == Pattern.WALL) != wallsBuilt) {
+				wallsBuilt = pattern == Pattern.WALL;
+				setWalls(level, wallsBuilt);
+			}
+			obstacles.forEach(Entity::discard);
+			obstacles.clear();
 			if (riderPlace == null) {
 				riderPlace = setupIncludesPlayer || pattern.fromStart ? RIDER_START : player.position().add(3.0, 0.0, 0.0);
 			}
@@ -147,6 +182,14 @@ public final class TestDirector {
 			}
 		} else if (setupTick == TICKS_BEFORE_SPAWN) {
 			riderBoat = spawnBoat(level, riderPlace);
+			if (pattern == Pattern.CRASH) {
+				for (int i = 1; i <= OBSTACLES; i++) {
+					AbstractBoat obstacle = spawnBoat(level, RIDER_START.add(0.0, 0.0, i * OBSTACLE_SPACING));
+					if (obstacle != null) {
+						obstacles.add(obstacle);
+					}
+				}
+			}
 			if (setupIncludesPlayer) {
 				playerBoat = spawnBoat(level, PLAYER_START);
 			}
@@ -165,6 +208,18 @@ public final class TestDirector {
 			return;
 		}
 		setupTick++;
+	}
+
+	/** Two blocks high, along Z, and gone again for the other patterns, whose lanes cross them. */
+	private static void setWalls(ServerLevel level, boolean present) {
+		BlockState state = (present ? Blocks.STONE_BRICKS : Blocks.AIR).defaultBlockState();
+		for (int x : WALL_X) {
+			for (int z = -WALL_LENGTH; z <= WALL_LENGTH; z++) {
+				for (int y = ICE_Y + 1; y <= ICE_Y + 2; y++) {
+					level.setBlock(new BlockPos(x, y, z), state, Block.UPDATE_CLIENTS);
+				}
+			}
+		}
 	}
 
 	/** Removes the boat, so that none are left on the track. */
@@ -191,8 +246,48 @@ public final class TestDirector {
 		return boat;
 	}
 
+	/**
+	 * The world generates blue ice. Loaded chunks near the players get the chosen ice a few at a time, nearest first,
+	 * so also chunks that load later while driving.
+	 */
+	private void convertIce(MinecraftServer server) {
+		ServerLevel level = server.overworld();
+		Block from = ice == Ice.BLUE ? Ice.PACKED.block() : Ice.BLUE.block();
+		BlockState to = ice.block().defaultBlockState();
+		int budget = CHUNKS_PER_TICK;
+		for (int ring = 0; ring <= ICE_RADIUS_CHUNKS && budget > 0; ring++) {
+			for (ServerPlayer player : level.players()) {
+				ChunkPos center = player.chunkPosition();
+				for (int dx = -ring; dx <= ring && budget > 0; dx++) {
+					for (int dz = -ring; dz <= ring && budget > 0; dz++) {
+						if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
+							continue;
+						}
+						int chunkX = center.x() + dx;
+						int chunkZ = center.z() + dz;
+						LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+						if (chunk == null || !iceDone.add(ChunkPos.pack(chunkX, chunkZ))) {
+							continue; // Not loaded yet, or done
+						}
+						budget--;
+						BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+						for (int x = 0; x < 16; x++) {
+							for (int z = 0; z < 16; z++) {
+								pos.set(chunkX * 16 + x, ICE_Y, chunkZ * 16 + z);
+								if (chunk.getBlockState(pos).is(from)) {
+									level.setBlock(pos, to, Block.UPDATE_CLIENTS);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
 	private void broadcast(MinecraftServer server) {
-		DrivePayload payload = new DrivePayload(run, pattern.id, speed, RIDER_START, followPlayer);
+		DrivePayload payload = new DrivePayload(run, pattern.id, pattern.speedOn(ice, speed), RIDER_START, PLAYER_START,
+				followPlayer, autopilot, ice.friction());
 		server.getPlayerList().getPlayers().forEach(player -> ServerPlayNetworking.send(player, payload));
 	}
 
@@ -212,7 +307,12 @@ public final class TestDirector {
 	}
 
 	private String describePattern() {
-		return pattern.id + (pattern.defaultSpeed > 0 ? " at " + speed + " blocks/s" : "");
+		String description = pattern.id;
+		if (pattern.defaultSpeed > 0) {
+			int driven = pattern.speedOn(ice, speed);
+			description += " at " + driven + " blocks/s" + (driven < speed ? " (" + speed + " is too fast here)" : "");
+		}
+		return description + " on " + ice.id + " ice" + (autopilot ? ", your autopilot on" : "");
 	}
 
 	private void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -246,6 +346,14 @@ public final class TestDirector {
 		});
 		root.then(lag).then(stall);
 
+		LiteralArgumentBuilder<CommandSourceStack> iceNode = literal("ice");
+		for (Ice each : Ice.values()) {
+			iceNode.then(literal(each.id).executes(context -> setIce(context.getSource(), each)));
+		}
+		root.then(iceNode);
+		root.then(literal("autopilot")
+				.then(literal("on").executes(context -> setAutopilot(context.getSource(), true)))
+				.then(literal("off").executes(context -> setAutopilot(context.getSource(), false))));
 		root.then(literal("view")
 				.then(literal("you").executes(context -> setView(context.getSource(), true)))
 				.then(literal("rider").executes(context -> setView(context.getSource(), false))));
@@ -288,6 +396,24 @@ public final class TestDirector {
 		return reply(source, "Lag of " + who + ": " + lags.getFirst().settings().describe());
 	}
 
+	private int setIce(CommandSourceStack source, Ice newIce) {
+		ice = newIce;
+		iceDone.clear();
+		begin(true, null);
+		BoatTest.report("Track: " + ice.id + " ice, boats reach " + Math.round(ice.topSpeed()) + " blocks/s");
+		return reply(source, "Track: " + ice.id + " ice, back to the start. Boats reach " + Math.round(ice.topSpeed()) + " blocks/s");
+	}
+
+	private int setAutopilot(CommandSourceStack source, boolean on) {
+		autopilot = on;
+		if (on && pattern.fromStart) {
+			begin(true, null);
+		} else {
+			broadcast(source.getServer());
+		}
+		return reply(source, on ? "Your game drives the pattern too, in its own lane" : "You drive yourself");
+	}
+
 	private int setView(CommandSourceStack source, boolean follow) {
 		followPlayer = follow;
 		broadcast(source.getServer());
@@ -311,6 +437,8 @@ public final class TestDirector {
 		}
 		help.append("\n/boattest lag <you|rider|both> <ms> [jitter]: one way");
 		help.append("\n/boattest stall <you|rider|both> <ms> [every]: freezes uploads");
+		help.append("\n/boattest ice <blue|packed>: what the track is made of");
+		help.append("\n/boattest autopilot <on|off>: your game drives the pattern too");
 		help.append("\n/boattest view <you|rider>: what the rider's window shows");
 		help.append("\n/boattest reset | status | stop");
 		return reply(source, help.toString());

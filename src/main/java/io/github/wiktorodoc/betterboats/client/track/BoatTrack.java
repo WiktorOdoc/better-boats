@@ -18,7 +18,7 @@ public final class BoatTrack {
 		this.boat = boat;
 		this.own = drivenByYou ? new OwnBoatTrack(boat) : null;
 		this.packetYaw = boat.getYRot();
-		this.predictor = new BoatPredictor(new LevelTerrain(boat.level(), boat.getBbWidth(), boat.getBbHeight()));
+		this.predictor = new BoatPredictor(new LevelTerrain(boat));
 		this.leftPaddle = boat.getPaddleState(0);
 		this.rightPaddle = boat.getPaddleState(1);
 		predictor.setPaddles(BoatTracker.nowMs(), leftPaddle, rightPaddle);
@@ -31,7 +31,7 @@ public final class BoatTrack {
 	}
 
 	/** @param yaw null if the packet had no rotation */
-	void onMovement(double nowMs, boolean hasPosition, @Nullable Float yaw, PacketDelay echoDelay) {
+	void onMovement(double nowMs, boolean hasPosition, @Nullable Float yaw, PacketDelay echoDelay, PingMonitor pings) {
 		if (yaw != null) {
 			packetYaw = yaw;
 		}
@@ -41,7 +41,7 @@ public final class BoatTrack {
 			own.onPacket(nowMs, pose, hasPosition, echoDelay);
 		}
 		// Also without a position, as that means the position is still the same
-		predictor.addPosition(nowMs, pose.position(), pose.yaw(), DelayEstimator.estimate(this, echoDelay));
+		predictor.addPosition(nowMs, pose.position(), pose.yaw(), DelayEstimator.estimate(this, echoDelay, pings));
 	}
 
 	/**

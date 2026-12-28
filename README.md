@@ -14,7 +14,8 @@ Requires [Fabric API](https://modrinth.com/mod/fabric-api). Only needed on your 
 - **Red ghost behind your boat:** where vanilla shows you to a player with your ping.
 - **Blue ghost on your boat:** where this mod would show you to a player with your ping.
 
-While you drive, an overlay on the right shows how far off both of your ghosts are (average of the last 3 seconds).
+While you drive, an overlay on the right shows your speed and how far off both of your ghosts are (average of the
+last 3 seconds).
 It moves to the bottom right while debug information (F3) is shown.
 This works because the server sends you your own boat's packets too, so you can test alone.
 
@@ -33,12 +34,14 @@ Keys to toggle the ghosts and the overlay can be bound in Options > Controls > K
 | `ownPredictedGhost`    | `true`  | Blue ghost of your boat                                      |
 | `otherPredictedGhosts` | `true`  | Blue ghosts of other players' boats                          |
 | `overlay`              | `true`  | Measurements while driving (hidden with F1)                  |
+| `speedUnit`            | `"m/s"` | Speed in the overlay, `"m/s"` or `"km/h"` (a block is a meter) |
 | `delayOffsetMs`        | `0`     | Added to the estimated delay, higher puts blue ghosts ahead  |
 | `ghostHeightOffset`    | `0`     | Blocks to raise ghosts by, from -5 to 5, doesn't affect measurements |
 | `ghostOpacity`         | `0.5`   | From 0.05 to 1                                               |
 
-The delay of other players comes from the tab list ping, which takes a few minutes to become accurate after
-joining. Driving a boat yourself for a moment measures your part of it exactly.
+The delay of other players comes from the tab list ping, which vanilla only updates slowly. Better Boats undoes most
+of that smoothing, and measures your own ping with the same ping requests as vanilla's debug ping chart, once a second
+while there are boats around. Driving a boat yourself for a moment measures your part of the delay exactly.
 
 ## Planned features
 
