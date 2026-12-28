@@ -28,6 +28,8 @@ final class LevelTerrain implements Terrain {
 	private static final double GROUND_LAYER = 0.001;
 	/** How far a boat is moved to find out whether a side touches a block. */
 	private static final double CONTACT_PROBE = 0.02;
+	/** How much further than a boat's position vanilla can show it, in blocks. */
+	private static final double VANILLA_DISTANCE = 24.0;
 	private static final Surface AIR = new Surface(0.9, false);
 	private static final Surface WATER = new Surface(0.9, true);
 	// Without knowing the blocks, keep the boat from falling through the unloaded world
@@ -112,28 +114,26 @@ final class LevelTerrain implements Terrain {
 	}
 
 	/**
-	 * Like vanilla's entity collisions. The driver sees your boat where vanilla shows it to others, so it is where
-	 * the red ghost is, not where you are.
+	 * Like vanilla's entity collisions. The driver most likely sees other player-driven boats, and your own, where
+	 * vanilla shows them, where the red ghosts are, not where they are. That goes for their passengers too.
 	 */
 	@Override
 	public List<Obstacle> obstacles(Vec3 center, double radius) {
 		List<Obstacle> obstacles = new ArrayList<>();
 		AABB area = new AABB(center, center).inflate(radius);
-		BoatTrack ownTrack = BoatTracker.INSTANCE.ownTrack();
-		AbstractBoat ownBoat = ownTrack != null && ownTrack.boat() != boat ? ownTrack.boat() : null;
-		for (Entity entity : level.getEntities(boat, area, entity -> !entity.isSpectator() && boat.canCollideWith(entity))) {
-			if (ownBoat != null && (entity == ownBoat || entity.getRootVehicle() == ownBoat)) {
-				continue; // Below
+		// Vanilla can show boats this far from where they are
+		AABB searched = area.inflate(VANILLA_DISTANCE);
+		for (Entity entity : level.getEntities(boat, searched, entity -> !entity.isSpectator() && boat.canCollideWith(entity))) {
+			BoatTrack track = entity.getRootVehicle() instanceof AbstractBoat root ? BoatTracker.INSTANCE.track(root) : null;
+			AABB box = entity.getBoundingBox();
+			Vec3 velocity = entity.position().subtract(entity.xOld, entity.yOld, entity.zOld);
+			if (track != null) {
+				VanillaInterpolation seen = track.vanilla();
+				box = box.move(seen.position().subtract(track.boat().position()));
+				velocity = seen.velocity();
 			}
-			obstacles.add(new Obstacle(entity.getBoundingBox(), entity.position().subtract(entity.xOld, entity.yOld, entity.zOld)));
-		}
-		if (ownBoat != null && ownTrack.own() != null) {
-			VanillaInterpolation seenByOthers = ownTrack.own().vanilla();
-			Vec3 shift = seenByOthers.position().subtract(ownBoat.position());
-			for (Entity entity : ownBoat.getSelfAndPassengers().toList()) {
-				if (boat.canCollideWith(entity) && area.intersects(entity.getBoundingBox().move(shift))) {
-					obstacles.add(new Obstacle(entity.getBoundingBox().move(shift), seenByOthers.velocity()));
-				}
+			if (box.intersects(area)) {
+				obstacles.add(new Obstacle(box, velocity));
 			}
 		}
 		return obstacles;

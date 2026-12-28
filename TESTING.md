@@ -48,7 +48,8 @@ autopilot only drives patterns that begin at the start.
 
 Every 5 seconds, each game reports in the terminal how far the other boat was off on its screen: in vanilla and
 predicted, how much the prediction was ahead, how much it jumped, how many degrees the boat was turned wrong
-(vanilla / predicted), and the frame rate.
+(vanilla / predicted), and the frame rate. "Predicted" is the other boat itself in predicted mode, and its blue ghost in debug
+mode (set `mode` in `run/boatTest/<version>/<player or rider>/config/betterboats.json`).
 
 The speedway patterns build a race track the first time they are used, from
 `src/boatTest/resources/boattest/speedway.litematic`, and beside it a 1 block line of blue ice with a gap and a wall on

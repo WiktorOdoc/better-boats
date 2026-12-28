@@ -6,6 +6,7 @@
   "mixins": [],
   "client": [
     "client.AbstractBoatAccessor",
+    "client.AbstractBoatMixin",
     "client.AbstractBoatRendererAccessor",
     "client.ClientPacketListenerMixin",
     "client.HudMixin"

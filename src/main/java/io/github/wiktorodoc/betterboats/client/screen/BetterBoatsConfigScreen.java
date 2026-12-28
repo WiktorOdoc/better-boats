@@ -26,12 +26,14 @@ public final class BetterBoatsConfigScreen extends OptionsSubScreen {
 
 	@Override
 	protected void addOptions() {
+		list.addBig(mode());
 		list.addHeader(Component.translatable(KEY + "header.ghosts"));
 		list.addBig(toggle("showGhosts", config -> config.showGhosts, (config, value) -> config.showGhosts = value));
 		list.addSmall(
+				toggle("otherVanillaGhosts", config -> config.otherVanillaGhosts, (config, value) -> config.otherVanillaGhosts = value),
 				toggle("otherPredictedGhosts", config -> config.otherPredictedGhosts, (config, value) -> config.otherPredictedGhosts = value),
-				toggle("ownPredictedGhost", config -> config.ownPredictedGhost, (config, value) -> config.ownPredictedGhost = value),
-				toggle("ownVanillaGhost", config -> config.ownVanillaGhost, (config, value) -> config.ownVanillaGhost = value));
+				toggle("ownVanillaGhost", config -> config.ownVanillaGhost, (config, value) -> config.ownVanillaGhost = value),
+				toggle("ownPredictedGhost", config -> config.ownPredictedGhost, (config, value) -> config.ownPredictedGhost = value));
 		list.addSmall(
 				slider("ghostHeightOffset", BetterBoatsConfig.MIN_HEIGHT_OFFSET, BetterBoatsConfig.MAX_HEIGHT_OFFSET, HEIGHT_STEP,
 						config -> config.ghostHeightOffset, (config, value) -> config.ghostHeightOffset = value,
@@ -52,6 +54,16 @@ public final class BetterBoatsConfigScreen extends OptionsSubScreen {
 			setter.accept(BetterBoatsConfig.get(), value);
 			changed = true;
 		});
+	}
+
+	private OptionInstance<Boolean> mode() {
+		return OptionInstance.createBoolean(KEY + "mode", tooltip("mode"),
+				(caption, debug) -> Options.genericValueLabel(caption, Component.translatable(KEY + (debug ? "mode.debug" : "mode.predicted"))),
+				BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.DEBUG,
+				debug -> {
+					BetterBoatsConfig.get().mode = debug ? BetterBoatsConfig.Mode.DEBUG : BetterBoatsConfig.Mode.PREDICTED;
+					changed = true;
+				});
 	}
 
 	private OptionInstance<Boolean> speedUnit() {

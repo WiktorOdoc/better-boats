@@ -1,6 +1,7 @@
 package io.github.wiktorodoc.betterboats.client.track;
 
 import io.github.wiktorodoc.betterboats.BetterBoats;
+import io.github.wiktorodoc.betterboats.client.BetterBoatsConfig;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -11,8 +12,9 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Follows player-driven boats on the client. Never changes entities. The only thing it sends is a ping request once
- * a second while there are boats to follow, like vanilla's debug ping chart does.
+ * Follows player-driven boats on the client. In predicted mode it puts other players' boats where they are predicted
+ * to be, otherwise it never changes entities. The only thing it sends is a ping request once a second while there are
+ * boats to follow, like vanilla's debug ping chart does.
  *
  * <p>The server also sends you the packets of the boat you drive. Vanilla ignores them, but they show exactly what
  * other players receive about you.
@@ -26,6 +28,8 @@ public final class BoatTracker {
 	private final PingMonitor pings = new PingMonitor();
 	private @Nullable ClientLevel level;
 	private @Nullable BoatTrack ownTrack;
+	/** Whether boats were put where they are predicted last tick, so they need to be given back to vanilla. */
+	private boolean placing;
 
 	private BoatTracker() {
 	}
@@ -49,7 +53,18 @@ public final class BoatTracker {
 			return;
 		}
 
-		tracks.values().removeIf(track -> track.boat().isRemoved() || !BetterBoats.isPlayerDrivenBoat(track.boat()));
+		boolean predicted = BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.PREDICTED;
+		tracks.values().removeIf(track -> {
+			boolean gone = track.boat().isRemoved() || !BetterBoats.isPlayerDrivenBoat(track.boat());
+			if (gone && placing) {
+				track.release(); // Its driver got out, and nothing sends an empty boat's position for a while
+			}
+			return gone;
+		});
+		if (placing && !predicted) {
+			tracks.values().forEach(BoatTrack::release); // Switched to debug mode
+		}
+		placing = predicted;
 		for (Entity entity : level.entitiesForRendering()) {
 			if (entity instanceof AbstractBoat boat && BetterBoats.isPlayerDrivenBoat(boat)) {
 				BoatTrack track = trackOf(boat);
@@ -63,6 +78,20 @@ public final class BoatTracker {
 		tracks.values().forEach(track -> track.tick(now));
 		if (!tracks.isEmpty() && client.getConnection() != null && !client.hasSingleplayerServer()) {
 			pings.tick(client.getConnection());
+		}
+	}
+
+	/** At the end of a boat's tick on the client. */
+	public void onBoatTicked(AbstractBoat boat) {
+		if (BetterBoatsConfig.get().mode != BetterBoatsConfig.Mode.PREDICTED || boat.level() != level) {
+			return;
+		}
+		BoatTrack track = tracks.get(boat.getId());
+		if (track != null && track.boat() == boat && track.own() == null) {
+			// When the tick was due: ticks run at the start of a frame, so up to a frame late, which would make the boat
+			// jitter. What's left of a tick is already counted for the frame.
+			float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+			track.place(nowMs() - partialTicks * MS_PER_TICK);
 		}
 	}
 
@@ -98,6 +127,12 @@ public final class BoatTracker {
 			tracks.put(boat.getId(), track);
 		}
 		return track;
+	}
+
+	/** Null if the boat isn't followed, like boats without a player driving. */
+	public @Nullable BoatTrack track(AbstractBoat boat) {
+		BoatTrack track = tracks.get(boat.getId());
+		return track != null && track.boat() == boat ? track : null;
 	}
 
 	public Collection<BoatTrack> tracks() {

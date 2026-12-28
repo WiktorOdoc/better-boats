@@ -59,21 +59,24 @@ public final class GhostRenderer {
 				continue;
 			}
 			OwnBoatTrack own = track.own();
-			boolean showPredicted = config.showGhosts && (own != null ? config.ownPredictedGhost : config.otherPredictedGhosts);
-			if (own == null && !showPredicted) {
+			// In predicted mode, other players' boats are where their blue ghosts would be
+			boolean showPredicted = config.showGhosts
+					&& (own != null ? config.ownPredictedGhost : config.mode == BetterBoatsConfig.Mode.DEBUG && config.otherPredictedGhosts);
+			boolean showVanilla = config.showGhosts && (own != null ? config.ownVanillaGhost : config.otherVanillaGhosts);
+			if (own == null && !showPredicted && !showVanilla) {
 				continue; // Nothing to draw. Your own boat is predicted anyway, for the overlay's numbers
 			}
-			Optional<Pose> predicted = track.predicted(now);
+			float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(boat));
+			Pose vanilla = track.vanilla().get(partialTicks);
+			Optional<Pose> predicted = own != null || showPredicted ? track.predicted(now) : Optional.empty();
 			if (own != null) {
-				float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(boat));
 				Vec3 onScreen = new Vec3(boat.xOld, boat.yOld, boat.zOld).lerp(boat.position(), partialTicks);
 				own.onFrame(now, partialTicks);
-				Pose vanilla = own.vanilla().get(partialTicks);
 				own.measureVanilla(now, onScreen, vanilla);
 				predicted.ifPresent(pose -> own.measurePredicted(now, onScreen, pose));
-				if (config.showGhosts && config.ownVanillaGhost) {
-					addGhost(level, boat, vanilla, VANILLA_COLOR, config);
-				}
+			}
+			if (showVanilla) {
+				addGhost(level, boat, vanilla, VANILLA_COLOR, config);
 			}
 			if (showPredicted) {
 				predicted.ifPresent(pose -> addGhost(level, boat, pose, PREDICTED_COLOR, config));

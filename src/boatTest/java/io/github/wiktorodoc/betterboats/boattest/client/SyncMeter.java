@@ -2,6 +2,7 @@ package io.github.wiktorodoc.betterboats.boattest.client;
 
 import io.github.wiktorodoc.betterboats.boattest.client.TruthLink.Truth;
 import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
+import io.github.wiktorodoc.betterboats.client.BetterBoatsConfig;
 import io.github.wiktorodoc.betterboats.client.track.BoatTrack;
 import io.github.wiktorodoc.betterboats.client.track.BoatTracker;
 import io.github.wiktorodoc.betterboats.client.track.Pose;
@@ -17,7 +18,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * How far the other player's boat is from where it really is, in vanilla and predicted by Better Boats. Unlike the
- * mod's overlay, which only knows about your own boat, this measures what you really see of the other one.
+ * mod's overlay, which only knows about your own boat, this measures what you really see of the other one: in predicted
+ * mode the boat itself, in debug mode its blue ghost, and vanilla from the red ghost's emulation of it.
  */
 public final class SyncMeter {
 	private static final double REPORT_MS = 5000.0;
@@ -66,10 +68,15 @@ public final class SyncMeter {
 			if (track.own() != null) {
 				truth.send(new Truth(now, onScreen, boat.getDeltaMovement(), boat.getYRot(partialTicks)));
 			} else {
-				Optional<Pose> predicted = track.predicted(now);
-				if (predicted.isPresent()) {
-					float vanillaYaw = boat.getYRot(partialTicks);
-					waitingForTruth.add(new Seen(now, onScreen, predicted.get().position(), vanillaYaw, predicted.get().yaw()));
+				Pose vanilla = track.vanilla().get(partialTicks);
+				if (BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.PREDICTED) {
+					// The boat itself is where it's predicted, so that is measured, as it's seen
+					waitingForTruth.add(new Seen(now, vanilla.position(), onScreen, vanilla.yaw(), boat.getYRot(partialTicks)));
+				} else {
+					Optional<Pose> predicted = track.predicted(now);
+					if (predicted.isPresent()) {
+						waitingForTruth.add(new Seen(now, vanilla.position(), predicted.get().position(), vanilla.yaw(), predicted.get().yaw()));
+					}
 				}
 			}
 		}

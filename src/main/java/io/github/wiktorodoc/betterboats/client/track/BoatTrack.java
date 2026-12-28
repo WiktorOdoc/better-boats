@@ -10,14 +10,17 @@ public final class BoatTrack {
 	private final AbstractBoat boat;
 	private final @Nullable OwnBoatTrack own;
 	private final BoatPredictor predictor;
+	/** Where vanilla shows it, from the same packets: for red ghosts, and as others see it. */
+	private final VanillaInterpolation vanilla;
 	private float packetYaw;
 	private boolean leftPaddle;
 	private boolean rightPaddle;
 
 	BoatTrack(AbstractBoat boat, boolean drivenByYou) {
 		this.boat = boat;
-		this.own = drivenByYou ? new OwnBoatTrack(boat) : null;
+		this.own = drivenByYou ? new OwnBoatTrack() : null;
 		this.packetYaw = boat.getYRot();
+		this.vanilla = new VanillaInterpolation(new Pose(boat.position(), boat.getYRot()));
 		this.predictor = new BoatPredictor(new LevelTerrain(boat));
 		this.leftPaddle = boat.getPaddleState(0);
 		this.rightPaddle = boat.getPaddleState(1);
@@ -25,8 +28,33 @@ public final class BoatTrack {
 	}
 
 	void tick(double nowMs) {
+		vanilla.tick();
 		if (own != null) {
 			own.tick(nowMs, boat);
+		}
+	}
+
+	/**
+	 * Puts the boat where it is predicted to be, for the rest of this tick. One tick ahead, as rendering goes from the
+	 * last tick's position to this one during the next tick. Moving the entity also moves its hitbox.
+	 *
+	 * @param tickMs when this tick was due
+	 */
+	void place(double tickMs) {
+		if (!predictor.hasPrediction()) {
+			return;
+		}
+		BoatPredictor.Prediction prediction = predictor.predict(tickMs + BoatTracker.MS_PER_TICK);
+		boat.setPos(prediction.position());
+		boat.setYRot((float) prediction.yaw());
+		// Vanilla's own interpolation towards the last packet would otherwise keep adjusting its target to our moves
+		boat.getInterpolation().cancel();
+	}
+
+	/** Gives a placed boat back to vanilla, which moves it to where the server last said it is. */
+	void release() {
+		if (own == null && !boat.isRemoved()) {
+			boat.moveOrInterpolateTo(boat.getPositionCodec().getBase(), packetYaw, boat.getXRot());
 		}
 	}
 
@@ -37,6 +65,7 @@ public final class BoatTrack {
 		}
 		// The codec holds the last position the server sent, also for your own boat, which vanilla doesn't move
 		Pose pose = new Pose(boat.getPositionCodec().getBase(), packetYaw);
+		vanilla.moveTo(pose);
 		if (own != null) {
 			own.onPacket(nowMs, pose, hasPosition, echoDelay);
 		}
@@ -67,6 +96,10 @@ public final class BoatTrack {
 		}
 		BoatPredictor.Prediction prediction = predictor.predict(nowMs);
 		return Optional.of(new Pose(prediction.position(), (float) prediction.yaw()));
+	}
+
+	public VanillaInterpolation vanilla() {
+		return vanilla;
 	}
 
 	public AbstractBoat boat() {

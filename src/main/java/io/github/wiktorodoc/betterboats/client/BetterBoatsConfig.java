@@ -28,14 +28,18 @@ public final class BetterBoatsConfig {
 	private static FileTime lastModified;
 	private static int ticksUntilCheck;
 
+	/** Whether other players' boats are put where they are predicted to be, or only shown as ghosts. */
+	public Mode mode = Mode.PREDICTED;
 	/** Master switch for all ghosts. Measuring continues without them. */
 	public boolean showGhosts = true;
 	/** Red ghost: your own boat as a player with your ping sees it in vanilla. */
 	public boolean ownVanillaGhost = true;
 	/** Blue ghost on your own boat: where a player with your ping and this mod would see you. */
 	public boolean ownPredictedGhost = true;
-	/** Blue ghosts for other players' boats: where they probably are right now. */
+	/** Blue ghosts for other players' boats: where they probably are right now. Only in debug mode, as in the other the boats are there. */
 	public boolean otherPredictedGhosts = true;
+	/** Red ghosts for other players' boats: where vanilla shows them. */
+	public boolean otherVanillaGhosts = false;
 	public boolean overlay = true;
 	/** For the speed in the overlay. A block is a meter. */
 	public SpeedUnit speedUnit = SpeedUnit.METERS_PER_SECOND;
@@ -100,9 +104,21 @@ public final class BetterBoatsConfig {
 		ghostHeightOffset = clamp(ghostHeightOffset, MIN_HEIGHT_OFFSET, MAX_HEIGHT_OFFSET, 0.0);
 		ghostOpacity = clamp(ghostOpacity, MIN_OPACITY, MAX_OPACITY, 0.5);
 		delayOffsetMs = clamp(delayOffsetMs, MIN_DELAY_OFFSET_MS, MAX_DELAY_OFFSET_MS, 0.0);
+		if (mode == null) {
+			mode = Mode.PREDICTED; // Unknown in the file
+		}
 		if (speedUnit == null) {
 			speedUnit = SpeedUnit.METERS_PER_SECOND; // Unknown in the file
 		}
+	}
+
+	public enum Mode {
+		/** Other players' boats are where they are predicted to be, seen and bumped into there. */
+		@SerializedName("predicted")
+		PREDICTED,
+		/** Other players' boats are where vanilla shows them, with ghosts to compare. Without ghosts, like vanilla. */
+		@SerializedName("debug")
+		DEBUG
 	}
 
 	public enum SpeedUnit {
