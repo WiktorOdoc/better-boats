@@ -5,7 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Back and forth along the 1 block wide ice line in boat-test/speedway, which has a gap and a wall on both sides, like
+ * Back and forth along the 1 block wide ice line beside the speedway, which has a gap and a wall on both sides, like
  * nether tunnels: first straight along the middle, then turned slightly into a wall to scrape along it, the +Z one
  * going towards +X and the other one on the way back. Turns around before the open ends.
  */

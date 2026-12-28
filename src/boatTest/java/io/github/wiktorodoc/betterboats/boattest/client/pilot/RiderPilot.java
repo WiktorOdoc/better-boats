@@ -55,7 +55,7 @@ public final class RiderPilot {
 			case STRAIGHT -> LaneRoute.straight(start, speed, drag);
 			// Your wall is on the other side, away from the rider
 			case WALL -> new WallRoute(speed, isRider ? 1 : -1);
-			case SPEEDWAY -> new SpeedwayRoute(speed, drag, isRider ? 0.0 : YOUR_SPEEDWAY_LINE);
+			case SPEEDWAY -> new SpeedwayRoute(speed, isRider ? 0.0 : YOUR_SPEEDWAY_LINE);
 			case TUNNEL -> isRider ? new TunnelRoute() : null;
 			case PACE -> new CompanionRoute(false, drag);
 			case RAM -> new CompanionRoute(true, drag);

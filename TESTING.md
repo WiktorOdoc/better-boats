@@ -50,11 +50,13 @@ Every 5 seconds, each game reports in the terminal how far the other boat was of
 predicted, how much the prediction was ahead, how much it jumped, how many degrees the boat was turned wrong
 (vanilla / predicted), and the frame rate.
 
-The map in `boat-test/speedway` (a region file) is copied into every new test world. It has a race track and, beside
-it, a 1 block line of blue ice with a gap and a wall on each side, like in nether tunnels. The speedway's rider starts
-on the grid behind the start line and follows a racing line (`src/boatTest/resources/boattest/speedway_line.txt`),
-slowing down before corners, and finds back to it after being pushed. With the autopilot, you drive a line 3 blocks
-further inside. The flat test track is at X 1000, away from the map.
+The speedway patterns build a race track the first time they are used, from
+`src/boatTest/resources/boattest/speedway.litematic`, and beside it a 1 block line of blue ice with a gap and a wall on
+each side, like in nether tunnels. The speedway's rider starts on the grid behind the start line and follows the racing
+line in `src/boatTest/resources/boattest/speedway_line.txt`: outside on the straights, and in each U-turn in one arc to
+the apex at the inner edge of the blue ice and back out. It goes full throttle up to the speed each bend allows and
+coasts before them, and finds back to the line after being pushed. A lap takes about 18 seconds. With the autopilot,
+you drive a line 3 blocks further inside. The flat test track is at X 1000, away from the speedway.
 
 Hitting boats often makes the server log "moved wrongly!": vanilla's server checks each move against its own copy of
 the world, where the other boat isn't exactly where the driver saw it, and sends the driver back.

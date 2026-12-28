@@ -48,7 +48,7 @@ import org.jspecify.annotations.Nullable;
 
 /** The server side of the test: commands, boats and lag. */
 public final class TestDirector {
-	// Away from the map in boat-test/speedway, which is at negative X and Z
+	// Away from the speedway, which is at negative X and Z
 	private static final Vec3 RIDER_START = new Vec3(1000.5, -60.0, 0.5);
 	// Behind +X is the oval's other lane, so you start on the other side
 	private static final Vec3 PLAYER_START = new Vec3(995.5, -60.0, 0.5);
@@ -91,6 +91,7 @@ public final class TestDirector {
 	private int setupTick = -1;
 	private boolean setupIncludesPlayer;
 	private boolean wallsBuilt;
+	private boolean speedwayBuilt;
 	private final List<AbstractBoat> obstacles = new ArrayList<>();
 	private @Nullable Vec3 riderPlace;
 	private @Nullable AbstractBoat riderBoat;
@@ -171,6 +172,10 @@ public final class TestDirector {
 	private void setUp(MinecraftServer server, ServerPlayer rider, ServerPlayer player) {
 		ServerLevel level = server.overworld();
 		if (setupTick == 0) {
+			if (pattern.onMap() && !speedwayBuilt) {
+				speedwayBuilt = true;
+				SpeedwayMap.build(level);
+			}
 			if ((pattern == Pattern.WALL) != wallsBuilt) {
 				wallsBuilt = pattern == Pattern.WALL;
 				setWalls(level, wallsBuilt);

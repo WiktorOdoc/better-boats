@@ -42,7 +42,7 @@ public enum Pattern {
 		return Math.min(requested, (int) Math.floor(trackIce(ice).topSpeed() * topSpeedFraction));
 	}
 
-	/** Whether it is driven on the map in boat-test/speedway, instead of the flat test track. */
+	/** Whether it is driven on the speedway, which is built when first needed, instead of the flat test track. */
 	public boolean onMap() {
 		return this == SPEEDWAY || this == TUNNEL;
 	}
