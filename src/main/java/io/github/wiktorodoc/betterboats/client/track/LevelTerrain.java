@@ -4,16 +4,17 @@ import io.github.wiktorodoc.betterboats.client.prediction.Terrain;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LilyPadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -23,7 +24,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * other boats and players.
  */
 final class LevelTerrain implements Terrain {
-	private static final double TOUCHING = 0.01;
+	/** How thick the layer under the boat is that vanilla takes the friction from. */
+	private static final double GROUND_LAYER = 0.001;
 	/** How far a boat is moved to find out whether a side touches a block. */
 	private static final double CONTACT_PROBE = 0.02;
 	private static final Surface AIR = new Surface(0.9, false);
@@ -43,6 +45,10 @@ final class LevelTerrain implements Terrain {
 		this.height = boat.getBbHeight();
 	}
 
+	/**
+	 * Like vanilla's ground friction: the blocks whose collision overlaps a thin layer under the boat. Blocks that only
+	 * touch its edge don't count, like the bottom of a wall that starts at the height of the ice.
+	 */
 	@Override
 	public Surface surfaceAt(Vec3 position) {
 		BlockPos center = BlockPos.containing(position);
@@ -50,17 +56,35 @@ final class LevelTerrain implements Terrain {
 		if (!level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(center.getX()), SectionPos.blockToSectionCoord(center.getZ()))) {
 			return UNLOADED;
 		}
-		int y = Mth.floor(position.y - TOUCHING);
+		AABB layer = new AABB(position.x - halfWidth, position.y - GROUND_LAYER, position.z - halfWidth,
+				position.x + halfWidth, position.y, position.z + halfWidth);
+		VoxelShape layerShape = Shapes.create(layer);
+		int minX = Mth.floor(layer.minX) - 1;
+		int maxX = Mth.ceil(layer.maxX) + 1;
+		int minY = Mth.floor(layer.minY) - 1;
+		int maxY = Mth.ceil(layer.maxY) + 1;
+		int minZ = Mth.floor(layer.minZ) - 1;
+		int maxZ = Mth.ceil(layer.maxZ) + 1;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		double friction = 0.0;
 		int count = 0;
-		for (int x = Mth.floor(position.x - halfWidth); x <= Mth.floor(position.x + halfWidth); x++) {
-			for (int z = Mth.floor(position.z - halfWidth); z <= Mth.floor(position.z + halfWidth); z++) {
-				BlockState state = level.getBlockState(pos.set(x, y, z));
-				VoxelShape shape = state.getCollisionShape(level, pos);
-				if (!shape.isEmpty() && Math.abs(y + shape.max(Direction.Axis.Y) - position.y) < TOUCHING) {
-					friction += state.getBlock().getFriction();
-					count++;
+		for (int x = minX; x < maxX; x++) {
+			for (int z = minZ; z < maxZ; z++) {
+				// Vanilla skips the corners, and only looks at the middle height at the edges
+				int edges = (x == minX || x == maxX - 1 ? 1 : 0) + (z == minZ || z == maxZ - 1 ? 1 : 0);
+				if (edges == 2) {
+					continue;
+				}
+				for (int y = minY; y < maxY; y++) {
+					if (edges > 0 && (y == minY || y == maxY - 1)) {
+						continue;
+					}
+					BlockState state = level.getBlockState(pos.set(x, y, z));
+					if (!(state.getBlock() instanceof LilyPadBlock)
+							&& Shapes.joinIsNotEmpty(state.getCollisionShape(level, pos).move(pos), layerShape, BooleanOp.AND)) {
+						friction += state.getBlock().getFriction();
+						count++;
+					}
 				}
 			}
 		}

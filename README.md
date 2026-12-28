@@ -14,8 +14,11 @@ Requires [Fabric API](https://modrinth.com/mod/fabric-api). Only needed on your 
 - **Red ghost behind your boat:** where vanilla shows you to a player with your ping.
 - **Blue ghost on your boat:** where this mod would show you to a player with your ping.
 
-While you drive, an overlay on the right shows your speed and how far off both of your ghosts are (average of the
-last 3 seconds).
+While you drive, an overlay on the right shows your speed, your ping, and how far off both of your ghosts are (average
+of the last 3 seconds).
+
+When packets of a boat are late, its blue ghost goes on along its predicted path for up to a second, and then stops
+there until packets come again.
 It moves to the bottom right while debug information (F3) is shown.
 This works because the server sends you your own boat's packets too, so you can test alone.
 

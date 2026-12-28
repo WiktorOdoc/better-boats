@@ -32,7 +32,7 @@ import java.util.stream.Stream;
  */
 public final class BoatTestLauncher {
 	private static final String MARKER = "[boat test] ";
-	private static final Set<String> PATTERNS = Set.of("oval", "figure8", "straight", "crash", "wall", "pace", "ram", "idle");
+	private static final Set<String> PATTERNS = Set.of("oval", "figure8", "straight", "crash", "wall", "speedway", "tunnel", "pace", "ram", "idle");
 	private static final Set<String> ICE = Set.of("blue", "packed");
 	private static final String FAILURE = "FAILED: ";
 	private static final long SERVER_TIMEOUT_SECONDS = 300;
@@ -46,6 +46,8 @@ public final class BoatTestLauncher {
 	private final String jitter;
 	private final String ice;
 	private final String autopilot;
+	/** Region files put into every new world, for the speedway patterns. */
+	private final Path map;
 
 	private final List<Child> children = new ArrayList<>();
 	private final CountDownLatch serverReady = new CountDownLatch(1);
@@ -62,6 +64,7 @@ public final class BoatTestLauncher {
 		jitter = args[4];
 		ice = args[5];
 		autopilot = args[6];
+		map = Path.of(args[7]);
 	}
 
 	public static void main(String[] args) throws Exception {
@@ -195,7 +198,9 @@ public final class BoatTestLauncher {
 		Files.deleteIfExists(dir.resolve("stop.request"));
 		Files.createDirectories(dir.resolve("logs"));
 		// A new world every time, or the boats of earlier runs would be in the rider's way
-		deleteTree(dir.resolve("server").resolve("world"));
+		Path world = dir.resolve("server").resolve("world");
+		deleteTree(world);
+		copyMap(world);
 		// Written every time, as it must stay local: offline mode lets anyone join under any name
 		Files.writeString(dir.resolve("server").resolve("server.properties"), """
 				server-ip=127.0.0.1
@@ -230,6 +235,19 @@ public final class BoatTestLauncher {
 		writeIfMissing(dir.resolve("rider").resolve("config").resolve("betterboats.json"), """
 				{"ownVanillaGhost": false, "ownPredictedGhost": false, "overlay": false}
 				""");
+	}
+
+	/** The map's regions replace what the flat world would generate there. */
+	private void copyMap(Path world) throws IOException {
+		if (!Files.isDirectory(map)) {
+			return;
+		}
+		Path regions = Files.createDirectories(world.resolve("dimensions").resolve("minecraft").resolve("overworld").resolve("region"));
+		try (Stream<Path> files = Files.list(map)) {
+			for (Path region : files.filter(file -> file.getFileName().toString().endsWith(".mca")).toList()) {
+				Files.copy(region, regions.resolve(region.getFileName()));
+			}
+		}
 	}
 
 	/** Doesn't follow links. */

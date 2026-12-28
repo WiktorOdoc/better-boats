@@ -15,6 +15,8 @@ def version = project.minecraft_version
 def testRoot = file('run/boatTest')
 def testDir = new File(testRoot, version)
 def processes = [server: 'boatTestServer', rider: 'boatTestRider', player: 'boatTestPlayer']
+// Region files of a map with a race track, copied into every new test world
+def mapDir = file('boat-test/speedway')
 
 loom {
 	mods {
@@ -84,7 +86,7 @@ tasks.register('runBoatTest', JavaExec) {
 			lines.addAll(programArgs)
 			new File(launchDir, "${role}.txt").setText(lines.join('\n'), 'UTF-8')
 		}
-		args testRoot.absolutePath, testDir.absolutePath, settings.pattern, settings.lag, settings.jitter, settings.ice, settings.autopilot
+		args testRoot.absolutePath, testDir.absolutePath, settings.pattern, settings.lag, settings.jitter, settings.ice, settings.autopilot, mapDir.absolutePath
 	}
 }
 

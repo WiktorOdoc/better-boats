@@ -21,7 +21,8 @@ import net.minecraft.util.Util;
  */
 public final class PingMonitor {
 	private static final long PING_EVERY_MS = 1000;
-	private static final int OWN_SAMPLES = 9;
+	/** A few seconds, so it follows changes quickly. */
+	private static final int OWN_SAMPLES = 5;
 	private static final double UPDATE_INTERVAL_MS = 30000.0;
 	/** Tab list updates closer or further apart than this don't have exactly two steps in between. */
 	private static final double UPDATE_TOLERANCE_MS = 6000.0;

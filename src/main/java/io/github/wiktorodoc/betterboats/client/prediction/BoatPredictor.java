@@ -16,10 +16,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class BoatPredictor {
 	private static final double MS_PER_TICK = 50.0;
-	/** Stop going further this long after the last packet. */
-	private static final double MAX_EXTRAPOLATION_MS = 300.0;
-	/** Without packets for this long, the boat stopped or its driver lags. Either way, show the server's position. */
-	private static final double STALE_MS = 400.0;
+	/**
+	 * Delayed packets are bridged by going on along the simulated path for this long after the last one. Then the
+	 * boat stops there, until packets come again.
+	 */
+	private static final double MAX_EXTRAPOLATION_MS = 1000.0;
+	/** After a pause this long, the boat stood still, as moving boats send packets. */
+	private static final double STALE_MS = 1000.0;
 	private static final double PACKET_INTERVAL_MS = 150.0;
 	private static final double MAX_LEAD_MS = 600.0;
 	private static final double CORRECTION_MS = 200.0;
@@ -46,7 +49,6 @@ public final class BoatPredictor {
 	private boolean outdated;
 	/** Whether a prediction was asked for since the last change, so it is on screen and changes should be smooth. */
 	private boolean watched;
-	private boolean stale;
 	private Vec3 correction = Vec3.ZERO;
 	private double yawCorrection;
 	private double correctionStartMs;
@@ -92,7 +94,6 @@ public final class BoatPredictor {
 		samples.removeIf(sample -> sample.timeMs() < nowMs - MotionEstimate.WINDOW_MS - 10.0);
 
 		lastPacketMs = nowMs;
-		stale = false;
 		// The driver's screen is a tick behind their simulation, because of partial tick rendering
 		leadMs = Math.clamp(delayMs - MS_PER_TICK, 0.0, MAX_LEAD_MS);
 		update(nowMs, shown);
@@ -141,13 +142,7 @@ public final class BoatPredictor {
 		if (outdated) {
 			// It wasn't on screen, so there is nothing to fade from
 			simulate(nowMs);
-			stale = nowMs - lastPacketMs > STALE_MS;
 			continueFrom(nowMs, null);
-		}
-		if (!stale && nowMs - lastPacketMs > STALE_MS) {
-			Prediction shown = corrected(nowMs);
-			stale = true;
-			continueFrom(nowMs, shown);
 		}
 		return corrected(nowMs);
 	}
@@ -176,7 +171,7 @@ public final class BoatPredictor {
 	}
 
 	private Prediction uncorrected(double nowMs) {
-		if (stale || trajectory == null) {
+		if (trajectory == null) {
 			Sample last = samples.getLast();
 			return new Prediction(last.position(), last.yaw());
 		}

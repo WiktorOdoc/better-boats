@@ -7,6 +7,8 @@ public enum Pattern {
 	STRAIGHT("straight", 72, 10, 72, 1.0, true, "straight on at the speed"),
 	CRASH("crash", 40, 15, 68, 0.94, true, "the oval, with empty boats in the way"),
 	WALL("wall", 40, 15, 60, 0.85, true, "scrapes along a wall, turned into it"),
+	SPEEDWAY("speedway", 60, 20, 72, 0.94, true, "laps of the race track, anticlockwise from the start line"),
+	TUNNEL("tunnel", 0, 0, 0, 1.0, true, "the 1 block ice line with gaps, scraping its walls"),
 	PACE("pace", 0, 0, 0, 1.0, false, "stays beside you"),
 	RAM("ram", 0, 0, 0, 1.0, false, "drives into you from both sides"),
 	IDLE("idle", 0, 0, 0, 1.0, false, "stands still");
@@ -37,7 +39,17 @@ public enum Pattern {
 
 	/** The speed that is actually driven on that ice, in blocks per second. */
 	public int speedOn(Ice ice, int requested) {
-		return Math.min(requested, (int) Math.floor(ice.topSpeed() * topSpeedFraction));
+		return Math.min(requested, (int) Math.floor(trackIce(ice).topSpeed() * topSpeedFraction));
+	}
+
+	/** Whether it is driven on the map in boat-test/speedway, instead of the flat test track. */
+	public boolean onMap() {
+		return this == SPEEDWAY || this == TUNNEL;
+	}
+
+	/** The map's track is made of blue ice, whatever the flat track is. */
+	public Ice trackIce(Ice flatTrack) {
+		return onMap() ? Ice.BLUE : flatTrack;
 	}
 
 	public static Pattern byId(String id) {

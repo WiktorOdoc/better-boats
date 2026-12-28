@@ -1,5 +1,6 @@
 {
   "betterboats.overlay.speed": "Speed: %s %s",
+  "betterboats.overlay.ping": "Ping: %s ms",
   "betterboats.overlay.delay": "Packet delay: %s ms",
   "betterboats.overlay.delay.unknown": "Packet delay: drive to measure",
   "betterboats.overlay.predicted": "Predicted: %s blocks (max %s)",

@@ -18,6 +18,8 @@ public final class RiderPilot {
 	private static final double MAX_ASSISTED_SPEED = 3.8;
 	// Older means you left your boat
 	private static final double TRUTH_VALID_MS = 1000.0;
+	/** Your autopilot's line on the speedway, inside the rider's. */
+	private static final double YOUR_SPEEDWAY_LINE = 3.0;
 
 	private final TruthLink truth;
 	private final boolean isRider;
@@ -53,6 +55,8 @@ public final class RiderPilot {
 			case STRAIGHT -> LaneRoute.straight(start, speed, drag);
 			// Your wall is on the other side, away from the rider
 			case WALL -> new WallRoute(speed, isRider ? 1 : -1);
+			case SPEEDWAY -> new SpeedwayRoute(speed, drag, isRider ? 0.0 : YOUR_SPEEDWAY_LINE);
+			case TUNNEL -> isRider ? new TunnelRoute() : null;
 			case PACE -> new CompanionRoute(false, drag);
 			case RAM -> new CompanionRoute(true, drag);
 			case IDLE -> null;

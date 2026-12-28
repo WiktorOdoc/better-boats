@@ -81,6 +81,11 @@ public final class SyncOverlay {
 		BetterBoatsConfig.SpeedUnit unit = BetterBoatsConfig.get().speedUnit;
 		double speed = track.boat().getDeltaMovement().horizontalDistance() * unit.perBlockPerTick;
 		lines.add(new Line(Component.translatable("betterboats.overlay.speed", String.format("%.2f", speed), unit.label), TEXT_COLOR));
+		// Not in singleplayer, where there's no connection to measure
+		OptionalDouble ping = BoatTracker.INSTANCE.pings().ownRoundTrip();
+		if (ping.isPresent()) {
+			lines.add(new Line(Component.translatable("betterboats.overlay.ping", Math.round(ping.getAsDouble())), TEXT_COLOR));
+		}
 		OptionalDouble delay = BoatTracker.INSTANCE.echoDelay().get();
 		lines.add(new Line(delay.isPresent()
 				? Component.translatable("betterboats.overlay.delay", Math.round(delay.getAsDouble()))

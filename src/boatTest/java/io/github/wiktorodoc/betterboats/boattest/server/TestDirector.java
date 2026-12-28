@@ -47,9 +47,16 @@ import org.jspecify.annotations.Nullable;
 
 /** The server side of the test: commands, boats and lag. */
 public final class TestDirector {
-	private static final Vec3 RIDER_START = new Vec3(0.5, -60.0, 0.5);
+	// Away from the map in boat-test/speedway, which is at negative X and Z
+	private static final Vec3 RIDER_START = new Vec3(1000.5, -60.0, 0.5);
 	// Behind +X is the oval's other lane, so you start on the other side
-	private static final Vec3 PLAYER_START = new Vec3(-4.5, -60.0, 0.5);
+	private static final Vec3 PLAYER_START = new Vec3(995.5, -60.0, 0.5);
+	/** Boxes of the starting grid behind the speedway's start line, facing +X. */
+	private static final Vec3 SPEEDWAY_RIDER_START = new Vec3(-141.0, 14.0, -89.5);
+	private static final Vec3 SPEEDWAY_PLAYER_START = new Vec3(-141.0, 14.0, -93.5);
+	/** The west end of the ice line with gaps, beside the speedway, facing +X. */
+	private static final Vec3 TUNNEL_RIDER_START = new Vec3(-185.5, 14.0, -65.5);
+	private static final float FACING_EAST = -90.0F;
 	// The client has to know a boat before it can be put into it
 	private static final int TICKS_BEFORE_SPAWN = 20;
 	private static final int TICKS_BEFORE_MOUNT = 40;
@@ -60,7 +67,7 @@ public final class TestDirector {
 	/** Like the server's view distance, so what you see is converted too. */
 	private static final int ICE_RADIUS_CHUNKS = 16;
 	/** Beside the start lanes for the wall pattern: the rider's towards +X, yours towards -X. */
-	private static final int[] WALL_X = {3, -8};
+	private static final int[] WALL_X = {1003, 992};
 	private static final int WALL_LENGTH = 400;
 	/** Empty boats in the rider's first lane for the crash pattern, this far apart along Z. */
 	private static final int OBSTACLE_SPACING = 40;
@@ -170,7 +177,7 @@ public final class TestDirector {
 			obstacles.forEach(Entity::discard);
 			obstacles.clear();
 			if (riderPlace == null) {
-				riderPlace = setupIncludesPlayer || pattern.fromStart ? RIDER_START : player.position().add(3.0, 0.0, 0.0);
+				riderPlace = setupIncludesPlayer || pattern.fromStart ? riderStart() : player.position().add(3.0, 0.0, 0.0);
 			}
 			leaveBoat(rider);
 			discard(riderBoat);
@@ -178,20 +185,21 @@ public final class TestDirector {
 			if (setupIncludesPlayer) {
 				leaveBoat(player);
 				discard(playerBoat);
-				player.teleportTo(PLAYER_START.x, PLAYER_START.y, PLAYER_START.z);
+				Vec3 playerStart = playerStart();
+				player.teleportTo(playerStart.x, playerStart.y, playerStart.z);
 			}
 		} else if (setupTick == TICKS_BEFORE_SPAWN) {
-			riderBoat = spawnBoat(level, riderPlace);
+			riderBoat = spawnBoat(level, riderPlace, facing());
 			if (pattern == Pattern.CRASH) {
 				for (int i = 1; i <= OBSTACLES; i++) {
-					AbstractBoat obstacle = spawnBoat(level, RIDER_START.add(0.0, 0.0, i * OBSTACLE_SPACING));
+					AbstractBoat obstacle = spawnBoat(level, RIDER_START.add(0.0, 0.0, i * OBSTACLE_SPACING), 0.0F);
 					if (obstacle != null) {
 						obstacles.add(obstacle);
 					}
 				}
 			}
 			if (setupIncludesPlayer) {
-				playerBoat = spawnBoat(level, PLAYER_START);
+				playerBoat = spawnBoat(level, playerStart(), facing());
 			}
 		} else if (setupTick == TICKS_BEFORE_MOUNT) {
 			if (riderBoat != null) {
@@ -237,10 +245,29 @@ public final class TestDirector {
 		}
 	}
 
-	private static @Nullable AbstractBoat spawnBoat(ServerLevel level, Vec3 position) {
+	private Vec3 riderStart() {
+		return switch (pattern) {
+			case SPEEDWAY -> SPEEDWAY_RIDER_START;
+			case TUNNEL -> TUNNEL_RIDER_START;
+			default -> RIDER_START;
+		};
+	}
+
+	/** For the tunnel on the speedway's grid, from where the ice line is in view. */
+	private Vec3 playerStart() {
+		return pattern.onMap() ? SPEEDWAY_PLAYER_START : PLAYER_START;
+	}
+
+	private float facing() {
+		return pattern.onMap() ? FACING_EAST : 0.0F;
+	}
+
+	private static @Nullable AbstractBoat spawnBoat(ServerLevel level, Vec3 position, float yaw) {
 		AbstractBoat boat = EntityTypes.OAK_BOAT.create(level, EntitySpawnReason.COMMAND);
 		if (boat != null) {
 			boat.setInitialPos(position.x, position.y, position.z);
+			boat.setYRot(yaw);
+			boat.setYHeadRot(yaw);
 			level.addFreshEntity(boat);
 		}
 		return boat;
@@ -286,8 +313,8 @@ public final class TestDirector {
 	}
 
 	private void broadcast(MinecraftServer server) {
-		DrivePayload payload = new DrivePayload(run, pattern.id, pattern.speedOn(ice, speed), RIDER_START, PLAYER_START,
-				followPlayer, autopilot, ice.friction());
+		DrivePayload payload = new DrivePayload(run, pattern.id, pattern.speedOn(ice, speed), riderStart(), playerStart(),
+				followPlayer, autopilot, pattern.trackIce(ice).friction());
 		server.getPlayerList().getPlayers().forEach(player -> ServerPlayNetworking.send(player, payload));
 	}
 
@@ -312,7 +339,7 @@ public final class TestDirector {
 			int driven = pattern.speedOn(ice, speed);
 			description += " at " + driven + " blocks/s" + (driven < speed ? " (" + speed + " is too fast here)" : "");
 		}
-		return description + " on " + ice.id + " ice" + (autopilot ? ", your autopilot on" : "");
+		return description + (pattern.onMap() ? " on the map" : " on " + ice.id + " ice") + (autopilot ? ", your autopilot on" : "");
 	}
 
 	private void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
