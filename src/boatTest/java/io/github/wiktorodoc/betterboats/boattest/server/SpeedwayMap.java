@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 final class SpeedwayMap {
 	private static final String SCHEMATIC = "/boattest/speedway.litematic";
 	/** Where the schematic's corner goes: where the track was in the world the racing line was made in. */
-	private static final BlockPos ORIGIN = new BlockPos(-264, 8, -202);
+	private static final BlockPos ORIGIN = new BlockPos(-264, 9, -202);
 	/** As saved: no shape updates, so fences keep their connections, and nothing reacts to being placed. */
 	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE;
 
