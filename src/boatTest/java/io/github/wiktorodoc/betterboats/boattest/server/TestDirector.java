@@ -4,6 +4,7 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
@@ -349,7 +350,7 @@ public final class TestDirector {
 			LiteralArgumentBuilder<CommandSourceStack> node = literal(each.id)
 					.executes(context -> drive(context.getSource(), each, each.defaultSpeed));
 			if (each.defaultSpeed > 0) {
-				node.then(argument("speed", IntegerArgumentType.integer(each.minSpeed, each.maxSpeed))
+				node.then(argument("speed", integer(each.minSpeed, each.maxSpeed))
 						.executes(context -> drive(context.getSource(), each, IntegerArgumentType.getInteger(context, "speed"))));
 			}
 			root.then(node);
@@ -360,14 +361,14 @@ public final class TestDirector {
 		LiteralArgumentBuilder<CommandSourceStack> lag = literal("lag");
 		LiteralArgumentBuilder<CommandSourceStack> stall = literal("stall");
 		targets.forEach((who, lags) -> {
-			lag.then(literal(who).then(argument("ms", IntegerArgumentType.integer(0, 2000))
+			lag.then(literal(who).then(argument("ms", integer(0, 2000))
 					.executes(context -> setLag(context.getSource(), who, lags, IntegerArgumentType.getInteger(context, "ms"), 0))
-					.then(argument("jitter", IntegerArgumentType.integer(0, 2000))
+					.then(argument("jitter", integer(0, 2000))
 							.executes(context -> setLag(context.getSource(), who, lags,
 									IntegerArgumentType.getInteger(context, "ms"), IntegerArgumentType.getInteger(context, "jitter"))))));
-			stall.then(literal(who).then(argument("ms", IntegerArgumentType.integer(0, 2000))
+			stall.then(literal(who).then(argument("ms", integer(0, 2000))
 					.executes(context -> setStall(context.getSource(), who, lags, IntegerArgumentType.getInteger(context, "ms"), 1000))
-					.then(argument("every", IntegerArgumentType.integer(100, 10000))
+					.then(argument("every", integer(100, 10000))
 							.executes(context -> setStall(context.getSource(), who, lags,
 									IntegerArgumentType.getInteger(context, "ms"), IntegerArgumentType.getInteger(context, "every"))))));
 		});
@@ -469,6 +470,23 @@ public final class TestDirector {
 		help.append("\n/boattest view <you|rider>: what the rider's window shows");
 		help.append("\n/boattest reset | status | stop");
 		return reply(source, help.toString());
+	}
+
+	/**
+	 * 26.4 only takes its own argument types, which 26.3 doesn't have, so it's looked up. Reading it works the same
+	 * in both, with {@link IntegerArgumentType#getInteger}.
+	 */
+	private static ArgumentType<Integer> integer(int min, int max) {
+		try {
+			Class<?> wrapper = Class.forName("net.minecraft.commands.arguments.IntegerArgument");
+			@SuppressWarnings("unchecked")
+			ArgumentType<Integer> type = (ArgumentType<Integer>) wrapper.getMethod("integer", int.class, int.class).invoke(null, min, max);
+			return type;
+		} catch (ClassNotFoundException e) {
+			return IntegerArgumentType.integer(min, max); // 26.3
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Can't make an integer argument", e);
+		}
 	}
 
 	private static int reply(CommandSourceStack source, String message) {

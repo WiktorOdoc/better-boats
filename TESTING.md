@@ -38,6 +38,10 @@ from where it really is, in vanilla and as predicted by Better Boats (the blue g
 
 Start options: `./gradlew runBoatTest -Ppattern=figure8 -Plag=20 -Pjitter=5 -Pice=packed -Pautopilot=true`
 
+For another Minecraft version, add the same properties as for building, for example
+`./gradlew runBoatTest "-Pminecraft_version=26.4.1" "-Pfabric_api_version=0.170.1+26.4.1"`. Each version has its own
+files in `run/boatTest/<version>/`.
+
 Speeds the ice can't reach are lowered, for example the oval turns at 37 blocks/s on packed ice, and the figure 8 goes
 at most 27. With the autopilot on, the rider also measures how it sees you, so the terminal shows both directions. The
 autopilot only drives patterns that begin at the start.
