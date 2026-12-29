@@ -27,6 +27,7 @@ public final class BetterBoatsConfigScreen extends OptionsSubScreen {
 	@Override
 	protected void addOptions() {
 		list.addBig(mode());
+		list.addBig(toggle("softCollisions", config -> config.softCollisions, (config, value) -> config.softCollisions = value));
 		list.addHeader(Component.translatable(KEY + "header.ghosts"));
 		list.addBig(toggle("showGhosts", config -> config.showGhosts, (config, value) -> config.showGhosts = value));
 		list.addSmall(

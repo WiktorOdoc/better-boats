@@ -38,6 +38,14 @@ public final class BoatTracker {
 		return System.nanoTime() / 1.0e6;
 	}
 
+	/**
+	 * When the current tick was due: ticks run at the start of a frame, so up to a frame late, which would make boats
+	 * jitter. What's left of a tick is already counted for the frame.
+	 */
+	static double tickMs() {
+		return nowMs() - Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true) * MS_PER_TICK;
+	}
+
 	/** Runs after the boat moved and its position was sent to the server. */
 	public void tick(Minecraft client) {
 		if (client.level != level) {
@@ -88,10 +96,7 @@ public final class BoatTracker {
 		}
 		BoatTrack track = tracks.get(boat.getId());
 		if (track != null && track.boat() == boat && track.own() == null) {
-			// When the tick was due: ticks run at the start of a frame, so up to a frame late, which would make the boat
-			// jitter. What's left of a tick is already counted for the frame.
-			float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-			track.place(nowMs() - partialTicks * MS_PER_TICK);
+			track.place(tickMs());
 		}
 	}
 

@@ -30,6 +30,8 @@ public final class BetterBoatsConfig {
 
 	/** Whether other players' boats are put where they are predicted to be, or only shown as ghosts. */
 	public Mode mode = Mode.PREDICTED;
+	/** Whether hitting other players' boats takes less of your speed than in vanilla. Only in predicted mode. */
+	public boolean softCollisions = false;
 	/** Master switch for all ghosts. Measuring continues without them. */
 	public boolean showGhosts = true;
 	/** Red ghost: your own boat as a player with your ping sees it in vanilla. */

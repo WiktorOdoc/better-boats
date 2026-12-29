@@ -233,6 +233,15 @@ public final class BoatPredictor {
 	}
 
 	/**
+	 * In blocks per tick, without corrections that are fading out: those move the boat on screen, but aren't how it
+	 * drives. Requires {@link #hasPrediction()}.
+	 */
+	public Vec3 velocity(double nowMs) {
+		predict(nowMs);
+		return uncorrected(nowMs).position().subtract(uncorrected(nowMs - MS_PER_TICK).position());
+	}
+
+	/**
 	 * Before anything changes: what is on screen, to fade from. Packets often arrive together, such as a position with
 	 * a paddle change, and then only what was there before the first of them was on screen.
 	 */

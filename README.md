@@ -17,6 +17,16 @@ which is also close to where the server checks collisions.
 When packets of a boat are late, it goes on along its predicted path for up to a second, and then stops there until
 packets come again.
 
+## Soft collisions
+
+In vanilla, other boats are like walls: hit one from behind, and you lose almost all of your speed, even if it's nearly as
+fast as you. With `softCollisions` on, the part of your speed that goes towards the other boat is lowered to 90% of that
+boat's speed instead, starting shortly before you touch. The rest of your speed stays, so you only stop when you hit a boat
+that doesn't move away from you.
+
+This is off by default and only works in predicted mode. It changes how your own boat drives, so check whether the server
+you race on allows it.
+
 ## Debug mode and ghosts
 
 In debug mode, other players' boats are where vanilla shows them, and ghosts show the difference. With the ghosts off,
@@ -44,6 +54,7 @@ Keys to switch the mode and to toggle the ghosts and the overlay can be bound in
 | Option                 | Default       | Meaning                                                        |
 |------------------------|---------------|----------------------------------------------------------------|
 | `mode`                 | `"predicted"` | `"predicted"`: other boats where they are, `"debug"`: vanilla    |
+| `softCollisions`       | `false`       | Keep more speed when hitting other players' boats              |
 | `showGhosts`           | `true`        | Master switch for all ghosts                                   |
 | `ownVanillaGhost`      | `true`        | Red ghost of your boat                                         |
 | `ownPredictedGhost`    | `true`        | Blue ghost of your boat                                        |

@@ -15,6 +15,8 @@
   "betterboats.options.mode.tooltip": "Predicted: other players' boats are where they probably are right now, where you see and bump into them. Debug: where vanilla shows them, with ghosts to compare, or with the ghosts off exactly like vanilla. Can be bound to a key in Controls.",
   "betterboats.options.mode.predicted": "Predicted",
   "betterboats.options.mode.debug": "Debug",
+  "betterboats.options.softCollisions": "Soft Collisions",
+  "betterboats.options.softCollisions.tooltip": "When you hit another player's boat, you slow down to about its speed instead of stopping. Changes how your own boat drives, which some servers may not allow. Only in predicted mode.",
   "betterboats.options.header.ghosts": "Ghosts",
   "betterboats.options.header.measuring": "Measuring",
   "betterboats.options.showGhosts": "Ghosts",

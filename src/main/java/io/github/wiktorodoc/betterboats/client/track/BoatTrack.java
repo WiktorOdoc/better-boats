@@ -3,6 +3,7 @@ package io.github.wiktorodoc.betterboats.client.track;
 import io.github.wiktorodoc.betterboats.client.prediction.BoatPredictor;
 import java.util.Optional;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /** What is known from packets about one player-driven boat. */
@@ -21,7 +22,7 @@ public final class BoatTrack {
 		this.own = drivenByYou ? new OwnBoatTrack() : null;
 		this.packetYaw = boat.getYRot();
 		this.vanilla = new VanillaInterpolation(new Pose(boat.position(), boat.getYRot()));
-		this.predictor = new BoatPredictor(new LevelTerrain(boat));
+		this.predictor = new BoatPredictor(new LevelTerrain(boat, drivenByYou));
 		this.leftPaddle = boat.getPaddleState(0);
 		this.rightPaddle = boat.getPaddleState(1);
 		predictor.setPaddles(BoatTracker.nowMs(), leftPaddle, rightPaddle);
@@ -96,6 +97,11 @@ public final class BoatTrack {
 		}
 		BoatPredictor.Prediction prediction = predictor.predict(nowMs);
 		return Optional.of(new Pose(prediction.position(), (float) prediction.yaw()));
+	}
+
+	/** In blocks per tick. Only after {@link #predicted} wasn't empty. */
+	Vec3 velocity(double nowMs) {
+		return predictor.velocity(nowMs);
 	}
 
 	public VanillaInterpolation vanilla() {

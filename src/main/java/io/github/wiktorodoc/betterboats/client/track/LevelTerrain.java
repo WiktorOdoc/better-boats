@@ -1,8 +1,10 @@
 package io.github.wiktorodoc.betterboats.client.track;
 
+import io.github.wiktorodoc.betterboats.client.BetterBoatsConfig;
 import io.github.wiktorodoc.betterboats.client.prediction.Terrain;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
@@ -36,12 +38,14 @@ final class LevelTerrain implements Terrain {
 	private static final Surface UNLOADED = new Surface(0.9, true);
 
 	private final AbstractBoat boat;
+	private final boolean drivenByYou;
 	private final Level level;
 	private final double halfWidth;
 	private final double height;
 
-	LevelTerrain(AbstractBoat boat) {
+	LevelTerrain(AbstractBoat boat, boolean drivenByYou) {
 		this.boat = boat;
+		this.drivenByYou = drivenByYou;
 		this.level = boat.level();
 		this.halfWidth = boat.getBbWidth() / 2.0;
 		this.height = boat.getBbHeight();
@@ -115,7 +119,8 @@ final class LevelTerrain implements Terrain {
 
 	/**
 	 * Like vanilla's entity collisions. The driver most likely sees other player-driven boats, and your own, where
-	 * vanilla shows them, where the red ghosts are, not where they are. That goes for their passengers too.
+	 * vanilla shows them, where the red ghosts are, not where they are. That goes for their passengers too. But you see
+	 * them where they are predicted in predicted mode.
 	 */
 	@Override
 	public List<Obstacle> obstacles(Vec3 center, double radius) {
@@ -123,11 +128,15 @@ final class LevelTerrain implements Terrain {
 		AABB area = new AABB(center, center).inflate(radius);
 		// Vanilla can show boats this far from where they are
 		AABB searched = area.inflate(VANILLA_DISTANCE);
+		boolean seesPredicted = drivenByYou && BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.PREDICTED;
+		float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
 		for (Entity entity : level.getEntities(boat, searched, entity -> !entity.isSpectator() && boat.canCollideWith(entity))) {
 			BoatTrack track = entity.getRootVehicle() instanceof AbstractBoat root ? BoatTracker.INSTANCE.track(root) : null;
 			AABB box = entity.getBoundingBox();
 			Vec3 velocity = entity.position().subtract(entity.xOld, entity.yOld, entity.zOld);
-			if (track != null) {
+			if (track != null && seesPredicted) {
+				box = box.move(velocity.scale(partialTicks - 1.0)); // As shown, between the last two ticks
+			} else if (track != null) {
 				VanillaInterpolation seen = track.vanilla();
 				box = box.move(seen.position().subtract(track.boat().position()));
 				velocity = seen.velocity();
