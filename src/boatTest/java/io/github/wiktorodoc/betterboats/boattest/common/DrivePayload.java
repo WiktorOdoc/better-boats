@@ -14,10 +14,11 @@ import net.minecraft.world.phys.Vec3;
  * @param start where the receiver's boat starts
  * @param followPlayer whether the riders' cameras follow you
  * @param autopilot whether your game also drives the pattern
+ * @param started false while the boats have to wait for the start lights
  * @param friction of the ice the track is made of
  */
 public record DrivePayload(int run, String pattern, int speed, Vec3 start, boolean followPlayer,
-		boolean autopilot, double friction) implements CustomPacketPayload {
+		boolean autopilot, boolean started, double friction) implements CustomPacketPayload {
 	public static final Type<DrivePayload> TYPE = new Type<>(BoatTest.id("drive"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, DrivePayload> CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, DrivePayload::run,
@@ -26,6 +27,7 @@ public record DrivePayload(int run, String pattern, int speed, Vec3 start, boole
 			Vec3.STREAM_CODEC, DrivePayload::start,
 			ByteBufCodecs.BOOL, DrivePayload::followPlayer,
 			ByteBufCodecs.BOOL, DrivePayload::autopilot,
+			ByteBufCodecs.BOOL, DrivePayload::started,
 			ByteBufCodecs.DOUBLE, DrivePayload::friction,
 			DrivePayload::new);
 

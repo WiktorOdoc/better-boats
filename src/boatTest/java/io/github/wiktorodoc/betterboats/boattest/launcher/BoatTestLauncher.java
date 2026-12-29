@@ -38,7 +38,23 @@ public final class BoatTestLauncher {
 	private static final Set<String> PATTERNS = Set.of("oval", "figure8", "straight", "crash", "wall", "speedway", "tunnel", "pace", "ram", "idle");
 	private static final Set<String> ICE = Set.of("blue", "packed");
 	/** Same as in BoatTest, which this doesn't use as it needs Minecraft's classes. */
-	private static final String RIDER2_NEEDED = "Rider2 is needed";
+	private static final String RIDERS_NEEDED = "The other riders are needed";
+	/** Set on every start, as there are three of them, and nobody looks at them much. Far enough to see the boats around. */
+	private static final Map<String, String> RIDER_GRAPHICS = Map.ofEntries(
+			Map.entry("renderDistance", "6"),
+			Map.entry("maxFps", "60"),
+			Map.entry("enableVsync", "false"),
+			Map.entry("graphicsPreset", "\"custom\""),
+			Map.entry("ao", "false"),
+			Map.entry("biomeBlendRadius", "0"),
+			Map.entry("renderClouds", "\"false\""),
+			Map.entry("particles", "2"),
+			Map.entry("mipmapLevels", "0"),
+			Map.entry("entityShadows", "false"),
+			Map.entry("cutoutLeaves", "false"),
+			Map.entry("improvedTransparency", "false"),
+			Map.entry("textureFiltering", "0"),
+			Map.entry("weatherRadius", "3"));
 	private static final String FAILURE = "FAILED: ";
 	private static final long SERVER_TIMEOUT_SECONDS = 300;
 	private static final long CLIENT_TIMEOUT_SECONDS = 300;
@@ -55,12 +71,13 @@ public final class BoatTestLauncher {
 	private final List<Child> children = new ArrayList<>();
 	private final CountDownLatch serverReady = new CountDownLatch(1);
 	private final CountDownLatch riderJoined = new CountDownLatch(1);
-	private final CountDownLatch rider2Joined = new CountDownLatch(1);
-	private final AtomicBoolean rider2Started = new AtomicBoolean();
+	/** Two of them, only on the speedway. */
+	private final CountDownLatch extraRidersJoined = new CountDownLatch(2);
+	private final AtomicBoolean extraRidersStarted = new AtomicBoolean();
 	private final CountDownLatch stopRequested = new CountDownLatch(1);
 	private final AtomicBoolean shutDown = new AtomicBoolean();
 	private volatile int exitCode;
-	private volatile GameStart startRider2;
+	private volatile GamesStart extraRidersStart;
 
 	private BoatTestLauncher(String[] args) {
 		root = Path.of(args[0]);
@@ -109,7 +126,7 @@ public final class BoatTestLauncher {
 		recordSession();
 
 		int port = freeTcpPort();
-		Map<String, Integer> truthPorts = freeUdpPorts("player", "rider", "rider2");
+		Map<String, Integer> truthPorts = freeUdpPorts("player", "rider", "rider2", "rider3");
 
 		try {
 			say("Starting the server...");
@@ -123,12 +140,15 @@ public final class BoatTestLauncher {
 			boolean race = pattern.equals("speedway");
 			say(race ? "Starting the riders' games..." : "Starting the rider's game...");
 			startGame("rider", "Rider1", address, truthPorts);
-			startRider2 = () -> startGame("rider2", "Rider2", address, truthPorts);
+			extraRidersStart = () -> {
+				startGame("rider2", "Rider2", address, truthPorts);
+				startGame("rider3", "Rider3", address, truthPorts);
+			};
 			if (race) {
-				startRider2();
+				startExtraRiders();
 			}
 			if (!awaitUnlessStopped(riderJoined, CLIENT_TIMEOUT_SECONDS, "The rider didn't join")
-					|| race && !awaitUnlessStopped(rider2Joined, CLIENT_TIMEOUT_SECONDS, "The second rider didn't join")) {
+					|| race && !awaitUnlessStopped(extraRidersJoined, CLIENT_TIMEOUT_SECONDS, "The other riders didn't join")) {
 				return exitCode;
 			}
 
@@ -220,7 +240,7 @@ public final class BoatTestLauncher {
 				view-distance=16
 				simulation-distance=10
 				pause-when-empty-seconds=0
-				max-players=4
+				max-players=8
 				generate-structures=false
 				sync-chunk-writes=false
 				level-name=world
@@ -237,8 +257,9 @@ public final class BoatTestLauncher {
 				renderDistance:16
 				""";
 		writeIfMissing(dir.resolve("player").resolve("options.txt"), options);
-		for (String rider : List.of("rider", "rider2")) {
+		for (String rider : List.of("rider", "rider2", "rider3")) {
 			writeIfMissing(dir.resolve(rider).resolve("options.txt"), options + "soundCategory_master:0.0\n");
+			setOptions(dir.resolve(rider).resolve("options.txt"), RIDER_GRAPHICS);
 			// Without the rider's own ghosts and numbers
 			writeIfMissing(dir.resolve(rider).resolve("config").resolve("betterboats.json"), """
 					{"ownVanillaGhost": false, "ownPredictedGhost": false, "overlay": false}
@@ -265,10 +286,23 @@ public final class BoatTestLauncher {
 		}
 	}
 
+	/** Keeps all the others. Never for your game, whose settings are yours. */
+	private static void setOptions(Path file, Map<String, String> values) throws IOException {
+		Map<String, String> options = new LinkedHashMap<>();
+		for (String line : Files.readAllLines(file)) {
+			int colon = line.indexOf(':');
+			if (colon > 0) {
+				options.put(line.substring(0, colon), line.substring(colon + 1));
+			}
+		}
+		options.putAll(values);
+		Files.write(file, options.entrySet().stream().map(option -> option.getKey() + ":" + option.getValue()).toList());
+	}
+
 	/** Only once. Also later, when the speedway is first used. */
-	private void startRider2() throws IOException {
-		if (rider2Started.compareAndSet(false, true)) {
-			startRider2.start();
+	private void startExtraRiders() throws IOException {
+		if (extraRidersStarted.compareAndSet(false, true)) {
+			extraRidersStart.start();
 		}
 	}
 
@@ -277,7 +311,8 @@ public final class BoatTestLauncher {
 		String others = truthPorts.entrySet().stream().filter(entry -> !entry.getKey().equals(role))
 				.map(entry -> entry.getValue().toString()).collect(Collectors.joining(","));
 		start(role, List.of("-Dboattest.truth.listen=" + truthPorts.get(role), "-Dboattest.truth.send=" + others),
-				List.of("--username", name, "--quickPlayMultiplayer", address, "--width", "854", "--height", "480"));
+				List.of("--username", name, "--quickPlayMultiplayer", address,
+						"--width", role.equals("player") ? "854" : "427", "--height", role.equals("player") ? "480" : "240"));
 	}
 
 	private Child start(String role, List<String> extraJvmArgs, List<String> extraArgs) throws IOException {
@@ -339,14 +374,18 @@ public final class BoatTestLauncher {
 					serverReady.countDown();
 				} else if (child.role().equals("server") && message.equals("Rider1 joined")) {
 					riderJoined.countDown();
-				} else if (child.role().equals("server") && message.equals("Rider2 joined")) {
-					rider2Joined.countDown();
-				} else if (child.role().equals("server") && message.equals(RIDER2_NEEDED)) {
-					startRider2();
-					message = "Starting the second rider's game...";
+				} else if (child.role().equals("server") && (message.equals("Rider2 joined") || message.equals("Rider3 joined"))) {
+					extraRidersJoined.countDown();
+				} else if (child.role().equals("server") && message.equals(RIDERS_NEEDED)) {
+					startExtraRiders();
+					message = "Starting the other riders' games...";
+				}
+				boolean failed = message.startsWith(FAILURE);
+				if (failed && (shutDown.get() || Files.exists(dir.resolve("stop.request")))) {
+					continue; // The server only stopped before this game did
 				}
 				say(message);
-				if (message.startsWith(FAILURE) && !shutDown.get() && !Files.exists(dir.resolve("stop.request"))) {
+				if (failed) {
 					exitCode = 1;
 					stopRequested.countDown();
 				}
@@ -491,7 +530,7 @@ public final class BoatTestLauncher {
 		System.out.flush();
 	}
 
-	private interface GameStart {
+	private interface GamesStart {
 		void start() throws IOException;
 	}
 

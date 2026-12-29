@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class RiderPilot {
 	private static final double TICKS_PER_SECOND = 20.0;
+	/** 150 ms from the start lights to the first key. */
+	private static final int REACTION_TICKS = 3;
 	private static final double MAX_ASSISTED_SPEED = 3.8;
 	// Older means you left your boat
 	private static final double TRUTH_VALID_MS = 1000.0;
@@ -29,6 +31,9 @@ public final class RiderPilot {
 	/** Whether this pilot has the keys. Your own keys work while it doesn't. */
 	private boolean driving;
 	private int run = -1;
+	private boolean started;
+	/** Ticks since the start lights went off on this screen. */
+	private int reacting;
 
 	public RiderPilot(TruthLink truth, boolean isRider) {
 		this.truth = truth;
@@ -36,6 +41,10 @@ public final class RiderPilot {
 	}
 
 	public void follow(DrivePayload payload) {
+		if (payload.run() != run || payload.started() && !started) {
+			reacting = payload.run() != run && payload.started() ? REACTION_TICKS : 0; // Without lights there's nothing to react to
+		}
+		started = payload.started();
 		boolean shouldDrive = isRider || payload.autopilot();
 		if (payload.run() == run && shouldDrive == driving) {
 			return; // Only the view changed
@@ -47,7 +56,7 @@ public final class RiderPilot {
 			route = null; // Your autopilot only drives patterns with their own start, the others are relative to you
 			return;
 		}
-		if (BoatTest.isSecondRider() && pattern != Pattern.SPEEDWAY) {
+		if (BoatTest.isExtraRider() && pattern != Pattern.SPEEDWAY) {
 			route = null; // Parked, only races
 			return;
 		}
@@ -60,8 +69,12 @@ public final class RiderPilot {
 			case STRAIGHT -> LaneRoute.straight(start, speed, drag);
 			// Your wall is on the other side, away from the rider
 			case WALL -> new WallRoute(speed, isRider ? 1 : -1);
-			case SPEEDWAY -> !isRider ? new SpeedwayRoute(speed, YOUR_SPEEDWAY_LINE)
-					: BoatTest.isSecondRider() ? RaceRoute.outside(speed) : RaceRoute.inside(speed);
+			case SPEEDWAY -> switch (BoatTest.riderNumber()) {
+				case 1 -> RaceRoute.inside(speed);
+				case 2 -> RaceRoute.outside(speed);
+				case 3 -> RaceRoute.insideOut(speed);
+				default -> new SpeedwayRoute(speed, YOUR_SPEEDWAY_LINE);
+			};
 			case TUNNEL -> isRider ? new TunnelRoute() : null;
 			case PACE -> new CompanionRoute(false, drag);
 			case RAM -> new CompanionRoute(true, drag);
@@ -74,7 +87,9 @@ public final class RiderPilot {
 			return;
 		}
 		Steering.Keys keys = Steering.Keys.NONE;
-		if (route != null) {
+		if (started && reacting < REACTION_TICKS) {
+			reacting++;
+		} else if (started && route != null) {
 			Vec3 velocity = boat.getDeltaMovement();
 			TruthLink.Truth player = truth.latest(BoatTest.PLAYER_NAME);
 			if (player != null && BoatTracker.nowMs() - player.timeMs() > TRUTH_VALID_MS) {

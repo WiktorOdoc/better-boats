@@ -12,6 +12,7 @@ import io.github.wiktorodoc.betterboats.mixin.client.AbstractBoatRendererAccesso
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -43,7 +44,7 @@ public final class GhostRenderer {
 
 	public static void register() {
 		// Lambdas, as the context types have different names in 26.3 and 26.4
-		LevelRenderEvents.END_EXTRACTION.register(context -> extract(context.level(), context.deltaTracker()));
+		LevelExtractionEvents.END_EXTRACTION.register(context -> extract(context.level(), context.deltaTracker()));
 		LevelRenderEvents.COLLECT_SUBMITS.register(context ->
 				submit(context.levelState().cameraRenderState.pos, context.poseStack(), context.submitNodeCollector()));
 	}

@@ -53,7 +53,7 @@ public final class SyncMeter {
 	SyncMeter(TruthLink truth) {
 		this.truth = truth;
 		// What the riders see of each other would only repeat it
-		for (String name : BoatTest.isRider() ? List.of(BoatTest.PLAYER_NAME) : List.of(BoatTest.RIDER_NAME, BoatTest.RIDER2_NAME)) {
+		for (String name : BoatTest.isRider() ? List.of(BoatTest.PLAYER_NAME) : BoatTest.RIDERS) {
 			others.put(name, new Other());
 		}
 	}
@@ -140,7 +140,7 @@ public final class SyncMeter {
 		private void report(String name, double fps) {
 			summary = summarize(measured, fps);
 			DrivePayload drive = BoatTestClient.drive();
-			boolean parked = BoatTest.isSecondRider() && (drive == null || !drive.pattern().equals(Pattern.SPEEDWAY.id));
+			boolean parked = BoatTest.isExtraRider() && (drive == null || !drive.pattern().equals(Pattern.SPEEDWAY.id));
 			if (summary != null && summary.speed() >= REPORT_MIN_SPEED && !parked) {
 				BoatTest.report(String.format(Locale.ROOT,
 						"%-6s sees %-6s at %2.0f b/s | vanilla %5.2f blocks | predicted %5.2f (%+5.2f ahead, jumps %4.2f) | yaw off %4.1f / %4.1f | %3.0f fps",

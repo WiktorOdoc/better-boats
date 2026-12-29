@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -56,16 +57,19 @@ public final class TestDirector {
 	private static final Vec3 RIDER_START = new Vec3(1000.5, -60.0, 0.5);
 	// Behind +X is the oval's other lane, so you start on the other side
 	private static final Vec3 PLAYER_START = new Vec3(995.5, -60.0, 0.5);
-	/** The middles of the inside gate, the outside gate and one between them, behind the speedway's start line, facing +X. */
-	private static final Vec3 INSIDE_GATE = new Vec3(-141.0, 14.0, -99.5);
-	private static final Vec3 MIDDLE_GATE = new Vec3(-141.0, 14.0, -91.5);
-	private static final Vec3 OUTSIDE_GATE = new Vec3(-141.0, 14.0, -87.5);
-	/** Above the flat track, where the second rider waits unseen during other patterns. */
+	/** The middles of the gates behind the speedway's start line from the inside to the outside, facing +X. */
+	private static final Vec3 GATE_1 = new Vec3(-141.0, 14.0, -99.5);
+	private static final Vec3 GATE_2 = new Vec3(-141.0, 14.0, -95.5);
+	private static final Vec3 GATE_3 = new Vec3(-141.0, 14.0, -91.5);
+	private static final Vec3 GATE_4 = new Vec3(-141.0, 14.0, -87.5);
+	/** Above the flat track, where the riders that only race wait unseen during other patterns. */
 	private static final Vec3 PARKED = new Vec3(1000.5, -40.0, 0.5);
 	/** The west end of the ice line with gaps, beside the speedway, facing +X. */
 	private static final Vec3 TUNNEL_RIDER_START = new Vec3(-185.5, 14.0, -65.5);
 	private static final float FACING_EAST = -90.0F;
 	// The client has to know a boat before it can be put into it
+	/** Players wait this far behind their boat, as they would push it away before they are put into it. */
+	private static final double BEHIND_BOAT = 2.0;
 	private static final int TICKS_BEFORE_SPAWN = 20;
 	private static final int TICKS_BEFORE_MOUNT = 40;
 	private static final int REMOUNT_CHECK_TICKS = 100;
@@ -85,7 +89,7 @@ public final class TestDirector {
 	private final Driver you;
 	private final Driver rider;
 	/** Only on the speedway. */
-	private final Driver rider2;
+	private final List<Driver> extraRiders;
 	private final List<Driver> everyone;
 
 	private Pattern pattern = Pattern.byId(System.getProperty("boattest.pattern", Pattern.SPEEDWAY.id));
@@ -101,7 +105,12 @@ public final class TestDirector {
 	/** Who is put into a new boat. */
 	private List<Driver> setupDrivers = List.of();
 	private boolean wallsBuilt;
-	private boolean speedwayBuilt;
+	/** Done once the speedway can be used, null before it is built. */
+	private @Nullable CompletableFuture<?> speedway;
+	private final StartLights startLights = new StartLights();
+	/** Whether the riders may go. */
+	private boolean started = true;
+	private boolean ready;
 	private final List<AbstractBoat> obstacles = new ArrayList<>();
 	private boolean allJoined;
 
@@ -110,15 +119,16 @@ public final class TestDirector {
 				Integer.getInteger("boattest.lag", 0), Integer.getInteger("boattest.jitter", 0));
 		you = new Driver(BoatTest.PLAYER_NAME, EntityTypes.PALE_OAK_BOAT, initial);
 		rider = new Driver(BoatTest.RIDER_NAME, EntityTypes.ACACIA_BOAT, initial);
-		rider2 = new Driver(BoatTest.RIDER2_NAME, EntityTypes.BAMBOO_RAFT, initial);
-		everyone = List.of(you, rider, rider2);
+		extraRiders = List.of(
+				new Driver(BoatTest.RIDER2_NAME, EntityTypes.BAMBOO_RAFT, initial),
+				new Driver(BoatTest.RIDER3_NAME, EntityTypes.DARK_OAK_BOAT, initial));
+		everyone = List.of(you, rider, extraRiders.get(0), extraRiders.get(1));
 	}
 
 	public void register() {
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			ProcessWatchdog.setGracefulStop(() -> server.halt(false));
 			setUpWorld(server);
-			BoatTest.report("Server ready");
 		});
 		ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> onJoin(listener.player, server));
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
@@ -133,7 +143,7 @@ public final class TestDirector {
 		}
 		// So you can use any command while testing. This server only listens on 127.0.0.1
 		server.getPlayerList().op(new NameAndId(player.getGameProfile()));
-		if (driver == rider2 && pattern != Pattern.SPEEDWAY) {
+		if (extraRiders.contains(driver) && pattern != Pattern.SPEEDWAY) {
 			park(player);
 		}
 
@@ -149,6 +159,14 @@ public final class TestDirector {
 
 	private void tick(MinecraftServer server) {
 		tick++;
+		// First of all, and nobody goes there before it's done, see SpeedwayMap
+		if (pattern.onMap() && !isSpeedwayDone(server)) {
+			return;
+		}
+		if (!ready) {
+			ready = true;
+			BoatTest.report("Server ready");
+		}
 		convertIce(server);
 		LapsPayload laps = LapTimer.changes();
 		if (laps != null) {
@@ -162,6 +180,10 @@ public final class TestDirector {
 			allJoined = true;
 			begin(drivers());
 		}
+		if (startLights.tick(server.overworld())) {
+			started = true;
+			broadcast(server);
+		}
 		if (setupTick >= 0) {
 			setUp(server);
 		} else if (tick % REMOUNT_CHECK_TICKS == 0) {
@@ -171,6 +193,13 @@ public final class TestDirector {
 				begin(lost);
 			}
 		}
+	}
+
+	private boolean isSpeedwayDone(MinecraftServer server) {
+		if (speedway == null) {
+			speedway = SpeedwayMap.build(server.overworld());
+		}
+		return speedway.isDone();
 	}
 
 	/** Who takes part in the current pattern. */
@@ -187,9 +216,8 @@ public final class TestDirector {
 		ServerLevel level = server.overworld();
 		if (setupTick == 0) {
 			LapTimer.setRunning(pattern == Pattern.SPEEDWAY);
-			if (pattern.onMap() && !speedwayBuilt) {
-				speedwayBuilt = true;
-				SpeedwayMap.build(level);
+			if (setupDrivers.contains(you)) {
+				startLights.cancel();
 			}
 			if ((pattern == Pattern.WALL) != wallsBuilt) {
 				wallsBuilt = pattern == Pattern.WALL;
@@ -197,9 +225,8 @@ public final class TestDirector {
 			}
 			obstacles.forEach(Entity::discard);
 			obstacles.clear();
-			ServerPlayer second = find(server, rider2);
-			if (second != null && pattern != Pattern.SPEEDWAY) {
-				park(second);
+			if (pattern != Pattern.SPEEDWAY) {
+				parkExtraRiders(server);
 			}
 			for (Driver driver : setupDrivers) {
 				ServerPlayer player = find(server, driver);
@@ -207,10 +234,11 @@ public final class TestDirector {
 				driver.place = setupDrivers.contains(you) || pattern.fromStart ? start(driver) : find(server, you).position().add(3.0, 0.0, 0.0);
 				leaveBoat(player);
 				discard(driver.boat);
-				if (driver == rider2) {
+				if (extraRiders.contains(driver)) {
 					player.setGameMode(GameType.CREATIVE);
 				}
-				player.teleportTo(driver.place.x, driver.place.y, driver.place.z);
+				Vec3 behind = driver.place.subtract(Vec3.directionFromRotation(0.0F, facing()).scale(BEHIND_BOAT));
+				player.connection.teleport(behind.x, behind.y, behind.z, facing(), 0.0F);
 				if (pattern == Pattern.SPEEDWAY) {
 					LapTimer.restart(driver.name);
 				}
@@ -233,6 +261,12 @@ public final class TestDirector {
 					find(server, driver).startRiding(driver.boat, true, false);
 				}
 			}
+			if (setupDrivers.contains(you)) {
+				started = pattern != Pattern.SPEEDWAY;
+				if (!started) {
+					startLights.start();
+				}
+			}
 			run++;
 			broadcast(server);
 			BoatTest.report("Rider drives " + describePattern() + " | lag: " + describeLag(", "));
@@ -250,6 +284,15 @@ public final class TestDirector {
 				for (int y = ICE_Y + 1; y <= ICE_Y + 2; y++) {
 					level.setBlock(new BlockPos(x, y, z), state, Block.UPDATE_CLIENTS);
 				}
+			}
+		}
+	}
+
+	private void parkExtraRiders(MinecraftServer server) {
+		for (Driver driver : extraRiders) {
+			ServerPlayer player = find(server, driver);
+			if (player != null) {
+				park(player);
 			}
 		}
 	}
@@ -278,10 +321,10 @@ public final class TestDirector {
 
 	private Vec3 start(Driver driver) {
 		if (pattern.onMap() && driver == you) {
-			return MIDDLE_GATE; // Also for the tunnel, as the ice line is in view from there
+			return GATE_3; // Also for the tunnel, as the ice line is in view from there
 		}
 		return switch (pattern) {
-			case SPEEDWAY -> driver == rider ? INSIDE_GATE : OUTSIDE_GATE;
+			case SPEEDWAY -> driver == rider ? GATE_1 : driver == extraRiders.get(0) ? GATE_4 : GATE_2;
 			case TUNNEL -> TUNNEL_RIDER_START;
 			default -> driver == you ? PLAYER_START : RIDER_START;
 		};
@@ -346,7 +389,7 @@ public final class TestDirector {
 			ServerPlayer player = find(server, driver);
 			if (player != null) {
 				ServerPlayNetworking.send(player, new DrivePayload(run, pattern.id, pattern.speedOn(ice, speed), start(driver),
-						followPlayer, autopilot, pattern.trackIce(ice).friction()));
+						followPlayer, autopilot, started, pattern.trackIce(ice).friction()));
 			}
 		}
 	}
@@ -396,7 +439,8 @@ public final class TestDirector {
 		}
 
 		Map<String, List<SimulatedLag>> targets = Map.of(
-				"you", List.of(you.lag), "rider1", List.of(rider.lag), "rider2", List.of(rider2.lag),
+				"you", List.of(you.lag), "rider1", List.of(rider.lag), "rider2", List.of(extraRiders.get(0).lag),
+				"rider3", List.of(extraRiders.get(1).lag),
 				"all", everyone.stream().map(driver -> driver.lag).toList());
 		LiteralArgumentBuilder<CommandSourceStack> lag = literal("lag");
 		LiteralArgumentBuilder<CommandSourceStack> stall = literal("stall");
@@ -438,20 +482,19 @@ public final class TestDirector {
 	private int drive(CommandSourceStack source, Pattern newPattern, int newSpeed) {
 		pattern = newPattern;
 		speed = newSpeed;
-		if (pattern == Pattern.SPEEDWAY && find(source.getServer(), rider2) == null) {
-			BoatTest.report(BoatTest.RIDER2_NEEDED);
+		if (pattern == Pattern.SPEEDWAY && !extraRiders.stream().allMatch(driver -> find(source.getServer(), driver) != null)) {
+			BoatTest.report(BoatTest.RIDERS_NEEDED);
 			allJoined = false; // The race begins once they are there
-			return reply(source, "The second rider's game is starting, then the race begins");
+			return reply(source, "The other riders' games are starting, then the race begins");
 		}
 		ServerPlayer first = find(source.getServer(), rider);
 		if (pattern.fromStart) {
 			begin(drivers());
 		} else if (first != null && rider.boat != null && first.getVehicle() == rider.boat) {
-			ServerPlayer second = find(source.getServer(), rider2);
-			if (second != null) {
-				park(second);
-			}
+			parkExtraRiders(source.getServer());
 			LapTimer.setRunning(false);
+			startLights.cancel();
+			started = true;
 			run++;
 			broadcast(source.getServer());
 			BoatTest.report("Rider drives " + describePattern());
@@ -513,8 +556,8 @@ public final class TestDirector {
 			help.append("\n/boattest ").append(each.id).append(each.defaultSpeed > 0 ? " [speed]" : "")
 					.append(": ").append(each.description);
 		}
-		help.append("\n/boattest lag <you|rider1|rider2|all> <ms> [jitter]: one way");
-		help.append("\n/boattest stall <you|rider1|rider2|all> <ms> [every]: freezes uploads");
+		help.append("\n/boattest lag <you|rider1|rider2|rider3|all> <ms> [jitter]: one way");
+		help.append("\n/boattest stall <you|rider1|rider2|rider3|all> <ms> [every]: freezes uploads");
 		help.append("\n/boattest ice <blue|packed>: what the track is made of");
 		help.append("\n/boattest autopilot <on|off>: your game drives the pattern too");
 		help.append("\n/boattest view <you|rider>: what the riders' windows show");

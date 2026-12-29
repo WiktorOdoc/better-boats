@@ -4,7 +4,7 @@
 ./gradlew runBoatTest
 ```
 
-This starts a local server, your game (window **YOU**) and two bots (windows **RIDER 1** and **RIDER 2**) that race you on
+This starts a local server, your game (window **YOU**) and three bots (windows **RIDER 1** to **RIDER 3**) that race you on
 the speedway by themselves. All other patterns only have the first rider.
 Use `.\gradlew` on Windows. The first run asks you to accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) in
 `run/boatTest/eula.txt`.
@@ -14,7 +14,7 @@ or close either game window.
 
 Keep the YOU window focused while driving. The box at the bottom left shows how far the other boats on that screen
 are from where they really are, in vanilla and as predicted by Better Boats (the blue ghost), and on the speedway
-everyone's last and best lap time.
+everyone's last and best lap time and top speed.
 
 ## Commands
 
@@ -25,7 +25,7 @@ everyone's last and best lap time.
 | `/boattest straight [speed]`                        | Straight on, at up to 72 blocks/s                       |
 | `/boattest crash [speed]`                           | The oval, with empty boats in the rider's lane          |
 | `/boattest wall [speed]`                            | Scrapes along a wall, turned into it at changing angles |
-| `/boattest speedway [speed]`                        | Race of three on the track, anticlockwise (default)     |
+| `/boattest speedway [speed]`                        | Race of four on the track, anticlockwise (default)      |
 | `/boattest tunnel`                                  | The map's 1 block ice line with gaps, scraping its walls |
 | `/boattest pace`                                    | Rides beside you (gets a little extra acceleration)     |
 | `/boattest ram`                                     | Rams you, works best standing or slow                   |
@@ -33,8 +33,8 @@ everyone's last and best lap time.
 | `/boattest reset`                                   | Both back to the start                                  |
 | `/boattest ice <blue\|packed>`                      | Track made of blue ice, or packed ice (slower, tighter) |
 | `/boattest autopilot <on\|off>`                     | Your game drives the pattern too, in its own lane       |
-| `/boattest lag <you\|rider1\|rider2\|all> <ms> [jitter]` | One-way lag (default 15 ms + up to 10 ms jitter)        |
-| `/boattest stall <you\|rider1\|rider2\|all> <ms> [every]` | Freezes uploads periodically                            |
+| `/boattest lag <you\|rider1\|rider2\|rider3\|all> <ms> [jitter]` | One-way lag (default 15 ms + up to 10 ms jitter)        |
+| `/boattest stall <you\|rider1\|rider2\|rider3\|all> <ms> [every]` | Freezes uploads periodically                            |
 | `/boattest view <you\|rider>`                       | Optional: point the riders' cameras at you              |
 | `/boattest status`                                  | Current pattern and lag                                 |
 
@@ -54,7 +54,7 @@ autopilot only drives patterns that begin at the start.
 Every 5 seconds, each game reports in the terminal how far the other boats were off on its screen: in vanilla and
 predicted, how much the prediction was ahead, how much it jumped, how many degrees the boat was turned wrong
 (vanilla / predicted), and the frame rate. "Predicted" is the other boat itself in predicted mode, and its blue ghost in debug
-mode (set `mode` in `run/boatTest/<version>/<player, rider or rider2>/config/betterboats.json`).
+mode (set `mode` in `run/boatTest/<version>/<player, rider, rider2 or rider3>/config/betterboats.json`).
 
 The speedway patterns build a race track the first time they are used, from
 `src/boatTest/resources/boattest/speedway.litematic`, and beside it a 1 block line of blue ice with a gap and a wall on
@@ -62,22 +62,30 @@ each side, like in nether tunnels. The flat test track is at X 1000, away from t
 
 ## Speedway
 
-| Driver  | Boat        | Gate    | Line                                                              |
-|---------|-------------|---------|-------------------------------------------------------------------|
-| Rider 1 | Acacia      | Inside  | Inside, close to the infield all the way around                   |
-| You     | Pale oak    | Middle  | Yours. The autopilot's is in `boattest/speedway_line.txt`         |
-| Rider 2 | Bamboo raft | Outside | Outside on the straights, turning in early and running wide again |
+| Gate       | Driver  | Boat        | Line                                                                   |
+|------------|---------|-------------|------------------------------------------------------------------------|
+| 1, inside  | Rider 1 | Acacia      | Inside, close to the infield all the way around                        |
+| 2          | Rider 3 | Dark oak    | Between the others: dives in beside rider 1, and runs wide to rider 2's |
+| 3          | You     | Pale oak    | Yours. The autopilot's is in `boattest/speedway_line.txt`              |
+| 4, outside | Rider 2 | Bamboo raft | Outside on the straights, turning in early and running wide again      |
+
+The track's own start sequence runs once everyone is in their boat. The lamps above the start line come on after 3.7
+seconds and go off after 6.9, which is the start. The riders react 150 ms after the lamps go off on their screen. When you
+restart during a sequence, the next one waits until it's over. Nothing holds you back from starting too early.
 
 The riders hold forward all the time and follow a smooth curve through 12 waypoints per lap (in `RaceRoute`). It only
-guides them, so they keep their speed instead of correcting every bit. Both take just under 17 seconds per lap. They don't
-avoid other boats, but find back to their line after being pushed.
+guides them, so they keep their speed instead of correcting every bit. They take about 17 seconds per lap. Their lines
+don't touch, but they don't avoid you, and find back to their line after being pushed.
 
 Lap times are from start line to start line, counted in the driver's own ticks, so lag doesn't change them. The first lap
-starts when you first cross the line. The best lap is kept until the server stops.
+starts when you first cross the line. The best lap and top speed are kept until the server stops.
 
-The second rider is a third game, so it takes about as much of your PC as the first. It is only started when the speedway
-is first used: with another start pattern, the first `/boattest speedway` waits for it. After that it stays, and watches
-the other patterns as a spectator. Starting later, its window takes the focus, so click on yours again.
+Riders 2 and 3 are games of their own, which are only started when the speedway is first used: with another start pattern,
+the first `/boattest speedway` waits for them. After that they stay, and watch the other patterns as spectators. Starting
+later, their windows take the focus, so click on yours again.
+
+All riders' games have a small window, half of your game's memory, and low graphics settings, which are set again on every
+start. Your game's settings in `run/boatTest/<version>/player` are never changed.
 
 Hitting boats often makes the server log "moved wrongly!": vanilla's server checks each move against its own copy of
 the world, where the other boat isn't exactly where the driver saw it, and sends the driver back.

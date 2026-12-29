@@ -10,7 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Lap times on the speedway, anticlockwise from start line to start line, so the way there from the gates doesn't count.
+ * Lap times and top speeds on the speedway, anticlockwise from start line to start line, so the way there from the gates doesn't count.
  *
  * <p>A driver's game sends the boat's position exactly once per tick. Counting those is exact, while the time they
  * arrive at depends on lag.
@@ -41,6 +41,7 @@ public final class LapTimer {
 		state.position = null;
 		state.lapStart = Double.NaN;
 		state.halfway = false;
+		state.topStep = 0.0;
 		changed = true;
 	}
 
@@ -56,6 +57,7 @@ public final class LapTimer {
 		if (before == null || before.distanceTo(position) > MAX_STEP) {
 			return;
 		}
+		state.topStep = Math.max(state.topStep, position.subtract(before).horizontalDistance());
 		boolean startStraight = position.z > MIDDLE_Z;
 		if (!startStraight && before.x > LINE_X && position.x <= LINE_X) {
 			state.halfway = true;
@@ -63,12 +65,17 @@ public final class LapTimer {
 			double now = state.ticks - 1 + (LINE_X - before.x) / (position.x - before.x);
 			if (Double.isNaN(state.lapStart)) {
 				state.lapStart = now;
+				state.topStep = 0.0;
 			} else if (state.halfway) {
 				state.lastMs = (int) Math.round((now - state.lapStart) * MS_PER_TICK);
 				state.bestMs = state.bestMs == 0 ? state.lastMs : Math.min(state.bestMs, state.lastMs);
+				state.lastTopSpeed = (float) (state.topStep * 1000.0 / MS_PER_TICK);
+				state.bestTopSpeed = Math.max(state.bestTopSpeed, state.lastTopSpeed);
 				state.lapStart = now;
+				state.topStep = 0.0;
 				changed = true;
-				BoatTest.report(String.format(Locale.ROOT, "%-6s lap %.2f s, best %.2f s", driver, state.lastMs / 1000.0, state.bestMs / 1000.0));
+				BoatTest.report(String.format(Locale.ROOT, "%-6s lap %.2f s, best %.2f s, top speed %.1f blocks/s", driver,
+						state.lastMs / 1000.0, state.bestMs / 1000.0, state.lastTopSpeed));
 			}
 			state.halfway = false;
 		}
@@ -81,7 +88,8 @@ public final class LapTimer {
 		}
 		changed = false;
 		List<LapsPayload.Laps> laps = DRIVERS.entrySet().stream()
-				.map(entry -> new LapsPayload.Laps(entry.getKey(), entry.getValue().lastMs, entry.getValue().bestMs)).toList();
+				.map(entry -> new LapsPayload.Laps(entry.getKey(), entry.getValue().lastMs, entry.getValue().bestMs,
+						entry.getValue().lastTopSpeed, entry.getValue().bestTopSpeed)).toList();
 		return new LapsPayload(laps);
 	}
 
@@ -93,5 +101,9 @@ public final class LapTimer {
 		private boolean halfway;
 		private int lastMs;
 		private int bestMs;
+		/** The furthest in one tick of this lap. */
+		private double topStep;
+		private float lastTopSpeed;
+		private float bestTopSpeed;
 	}
 }

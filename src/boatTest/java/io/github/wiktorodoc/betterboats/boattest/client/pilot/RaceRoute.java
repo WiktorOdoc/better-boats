@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The curve is a guide, not a rail: the boat is only pulled back gently, so it keeps its speed and isn't steered all
  * the time. The waypoints are where that was fastest in a simulation of the track, which includes turning in early and
- * drifting through the whole bend.
+ * drifting through the whole bend. The lines are more than a boat apart everywhere, so the riders don't touch each other.
  */
 final class RaceRoute implements Route {
 	/** Half a lap each, from the start line's straight to the other one. The track's other half is the same, turned around. */
@@ -17,6 +17,9 @@ final class RaceRoute implements Route {
 			{-137.5, -97.1}, {-85.8, -101.8}, {-55.9, -112.0}, {-33.1, -143.5}, {-56.6, -174.4}, {-85.9, -184.9}};
 	private static final double[][] OUTSIDE = {
 			{-137.5, -89.4}, {-83.6, -92.3}, {-48.5, -106.2}, {-20.1, -143.5}, {-46.5, -182.4}, {-83.8, -194.1}};
+	/** Between the other two all the way: into the bend close to the inside line, and out of it close to the outside line. */
+	private static final double[][] INSIDE_OUT = {
+			{-137.5, -94.1}, {-85.0, -98.5}, {-52.8, -109.6}, {-27.3, -143.5}, {-49.8, -179.9}, {-84.6, -190.3}};
 	private static final double CENTER_X = -137.5;
 	private static final double CENTER_Z = -143.5;
 
@@ -60,6 +63,11 @@ final class RaceRoute implements Route {
 	/** @param maxSpeed in blocks per tick */
 	static RaceRoute outside(double maxSpeed) {
 		return new RaceRoute(OUTSIDE, maxSpeed);
+	}
+
+	/** @param maxSpeed in blocks per tick */
+	static RaceRoute insideOut(double maxSpeed) {
+		return new RaceRoute(INSIDE_OUT, maxSpeed);
 	}
 
 	@Override

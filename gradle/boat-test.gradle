@@ -14,7 +14,7 @@ sourceSets {
 def version = project.minecraft_version
 def testRoot = file('run/boatTest')
 def testDir = new File(testRoot, version)
-def processes = [server: 'boatTestServer', rider: 'boatTestRider', rider2: 'boatTestRider2', player: 'boatTestPlayer']
+def processes = [server: 'boatTestServer', rider: 'boatTestRider', rider2: 'boatTestRider2', rider3: 'boatTestRider3', player: 'boatTestPlayer']
 
 loom {
 	mods {
@@ -78,7 +78,8 @@ tasks.register('runBoatTest', JavaExec) {
 			def programArgs = run.args + run.argumentProviders.collectMany { it.asArguments().toList() }
 			def lines = []
 			lines.addAll(jvmArgs)
-			lines.add('-Xmx2G')
+			// There are three riders, which show less
+			lines.add(role.startsWith('rider') ? '-Xmx1G' : '-Xmx2G')
 			lines.add('-cp')
 			lines.add(sourceSets.boatTest.runtimeClasspath.files.findAll { it.exists() }.join(File.pathSeparator))
 			lines.add(run.mainClass.get())

@@ -9,7 +9,7 @@ import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -65,7 +65,7 @@ public final class BoatTestClient implements ClientModInitializer {
 		});
 		ClientPlayNetworking.registerGlobalReceiver(LapsPayload.TYPE, (payload, context) -> laps = payload.drivers());
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-		LevelRenderEvents.END_EXTRACTION.register(context -> meter.onFrame(context.level(), context.deltaTracker()));
+		LevelExtractionEvents.END_EXTRACTION.register(context -> meter.onFrame(context.level(), context.deltaTracker()));
 	}
 
 	private void tick(Minecraft client) {

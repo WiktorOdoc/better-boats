@@ -7,7 +7,7 @@ public enum Pattern {
 	STRAIGHT("straight", 72, 10, 72, 1.0, true, "straight on at the speed"),
 	CRASH("crash", 40, 15, 68, 0.94, true, "the oval, with empty boats in the way"),
 	WALL("wall", 40, 15, 60, 0.85, true, "scrapes along a wall, turned into it"),
-	SPEEDWAY("speedway", 60, 20, 72, 0.94, true, "a race of three on the track, anticlockwise from the gates"),
+	SPEEDWAY("speedway", 60, 20, 72, 0.94, true, "a race of four on the track, anticlockwise from the gates"),
 	TUNNEL("tunnel", 0, 0, 0, 1.0, true, "the 1 block ice line with gaps, scraping its walls"),
 	PACE("pace", 0, 0, 0, 1.0, false, "stays beside you"),
 	RAM("ram", 0, 0, 0, 1.0, false, "drives into you from both sides"),

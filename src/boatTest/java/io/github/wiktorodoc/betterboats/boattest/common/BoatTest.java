@@ -2,6 +2,7 @@ package io.github.wiktorodoc.betterboats.boattest.common;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,11 +11,15 @@ import org.slf4j.LoggerFactory;
 public final class BoatTest {
 	public static final String PLAYER_NAME = "You";
 	public static final String RIDER_NAME = "Rider1";
-	/** Only rides on the speedway. */
+	/** Only ride on the speedway. */
 	public static final String RIDER2_NAME = "Rider2";
-	public static final List<String> NAMES = List.of(PLAYER_NAME, RIDER_NAME, RIDER2_NAME);
-	/** What the launcher starts the second rider's game for, if it doesn't run yet. */
-	public static final String RIDER2_NEEDED = "Rider2 is needed";
+	public static final String RIDER3_NAME = "Rider3";
+	public static final List<String> RIDERS = List.of(RIDER_NAME, RIDER2_NAME, RIDER3_NAME);
+	public static final List<String> NAMES = List.of(PLAYER_NAME, RIDER_NAME, RIDER2_NAME, RIDER3_NAME);
+	/** What the launcher starts the other riders' games for, if they don't run yet. */
+	public static final String RIDERS_NEEDED = "The other riders are needed";
+	/** By role, like in the launcher. */
+	private static final Map<String, String> NAMES_BY_ROLE = Map.of("rider", RIDER_NAME, "rider2", RIDER2_NAME, "rider3", RIDER3_NAME);
 	private static final Logger LOGGER = LoggerFactory.getLogger("boattest");
 
 	private BoatTest() {
@@ -29,18 +34,24 @@ public final class BoatTest {
 		return "server".equals(System.getProperty("boattest.role"));
 	}
 
-	/** Either of them. */
+	/** Any of them. */
 	public static boolean isRider() {
-		return "rider".equals(System.getProperty("boattest.role")) || isSecondRider();
+		return riderNumber() > 0;
 	}
 
-	public static boolean isSecondRider() {
-		return "rider2".equals(System.getProperty("boattest.role"));
+	/** Only rides on the speedway. */
+	public static boolean isExtraRider() {
+		return riderNumber() > 1;
+	}
+
+	/** From 1, and 0 in your game. */
+	public static int riderNumber() {
+		return RIDERS.indexOf(name()) + 1;
 	}
 
 	/** The player of this game. */
 	public static String name() {
-		return isSecondRider() ? RIDER2_NAME : isRider() ? RIDER_NAME : PLAYER_NAME;
+		return NAMES_BY_ROLE.getOrDefault(System.getProperty("boattest.role", ""), PLAYER_NAME);
 	}
 
 	public static Path dir() {

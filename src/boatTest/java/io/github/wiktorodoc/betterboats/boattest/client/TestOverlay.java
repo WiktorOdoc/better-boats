@@ -5,6 +5,7 @@ import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
 import io.github.wiktorodoc.betterboats.boattest.common.LapsPayload;
 import io.github.wiktorodoc.betterboats.boattest.common.Pattern;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,7 +32,7 @@ public final class TestOverlay {
 		List<Row> rows = new ArrayList<>();
 		DrivePayload drive = BoatTestClient.drive();
 		if (BoatTest.isRider()) {
-			String name = BoatTest.isSecondRider() ? "RIDER 2" : "RIDER 1";
+			String name = "RIDER " + BoatTest.riderNumber();
 			rows.add(new Row(drive != null && drive.followPlayer() ? name + ", camera on you" : name));
 		} else {
 			rows.add(new Row(drive == null ? "Boat test, waiting" : "Boat test: " + drive.pattern() + " (/boattest)"));
@@ -43,36 +44,38 @@ public final class TestOverlay {
 					String.format(Locale.ROOT, "%.1f (%+.1f)", summary.predicted(), summary.ahead()))));
 		}
 		if (drive != null && drive.pattern().equals(Pattern.SPEEDWAY.id) && !BoatTestClient.laps().isEmpty()) {
-			rows.add(new Row("Lap times", "last", "best"));
+			rows.add(new Row("Speedway", "lap", "best", "top m/s", "best"));
 			for (LapsPayload.Laps laps : BoatTestClient.laps()) {
-				rows.add(new Row(laps.driver(), time(laps.lastMs()), time(laps.bestMs())));
+				rows.add(new Row(laps.driver(), time(laps.lastMs()), time(laps.bestMs()),
+						speed(laps.lastTopSpeed()), speed(laps.bestTopSpeed())));
 			}
 		}
 
-		int[] widths = new int[3];
+		// Titles have no columns, and don't make the first one wider
+		int[] widths = new int[rows.stream().mapToInt(row -> row.cells().length).max().orElse(0)];
 		int titleWidth = 0;
 		for (Row row : rows) {
-			if (row.second().isEmpty()) {
-				titleWidth = Math.max(titleWidth, client.font.width(row.first()));
+			if (row.cells().length == 1) {
+				titleWidth = Math.max(titleWidth, client.font.width(row.cells()[0]));
 				continue;
 			}
-			widths[0] = Math.max(widths[0], client.font.width(row.first()));
-			widths[1] = Math.max(widths[1], client.font.width(row.second()));
-			widths[2] = Math.max(widths[2], client.font.width(row.third()));
+			for (int i = 0; i < row.cells().length; i++) {
+				widths[i] = Math.max(widths[i], client.font.width(row.cells()[i]));
+			}
 		}
-		int secondRight = widths[0] + COLUMN_GAP + widths[1];
-		int thirdRight = secondRight + COLUMN_GAP + widths[2];
-		int width = Math.max(titleWidth, thirdRight);
+		int width = Math.max(titleWidth, Arrays.stream(widths).sum() + (widths.length - 1) * COLUMN_GAP);
 		int lineHeight = client.font.lineHeight + 1;
 		int top = graphics.guiHeight() - BOTTOM - rows.size() * lineHeight - 2 * PADDING;
 		graphics.fill(MARGIN, top, MARGIN + width + 2 * PADDING, graphics.guiHeight() - BOTTOM, 0x90000000);
-		int left = MARGIN + PADDING;
 		int y = top + PADDING;
 		for (Row row : rows) {
-			graphics.text(client.font, row.first(), left, y, 0xFFFFFFFF);
-			// Numbers to the right, so they are below each other
-			graphics.text(client.font, row.second(), left + secondRight - client.font.width(row.second()), y, 0xFFFFFFFF);
-			graphics.text(client.font, row.third(), left + thirdRight - client.font.width(row.third()), y, 0xFFFFFFFF);
+			int x = MARGIN + PADDING;
+			for (int i = 0; i < row.cells().length; i++) {
+				// Numbers to the right, so they are below each other
+				int indent = i == 0 ? 0 : widths[i] - client.font.width(row.cells()[i]);
+				graphics.text(client.font, row.cells()[i], x + indent, y, 0xFFFFFFFF);
+				x += widths[i] + COLUMN_GAP;
+			}
 			y += lineHeight;
 		}
 	}
@@ -81,9 +84,10 @@ public final class TestOverlay {
 		return ms == 0 ? "-" : String.format(Locale.ROOT, "%.2f", ms / 1000.0);
 	}
 
-	private record Row(String first, String second, String third) {
-		private Row(String title) {
-			this(title, "", "");
-		}
+	private static String speed(float blocksPerSecond) {
+		return blocksPerSecond == 0.0F ? "-" : String.format(Locale.ROOT, "%.1f", blocksPerSecond);
+	}
+
+	private record Row(String... cells) {
 	}
 }

@@ -13,6 +13,6 @@ public abstract class MinecraftMixin {
 		if (!BoatTest.isActive()) {
 			return title;
 		}
-		return (BoatTest.isSecondRider() ? "RIDER 2 - " : BoatTest.isRider() ? "RIDER 1 - " : "YOU - ") + title;
+		return (BoatTest.isRider() ? "RIDER " + BoatTest.riderNumber() + " - " : "YOU - ") + title;
 	}
 }

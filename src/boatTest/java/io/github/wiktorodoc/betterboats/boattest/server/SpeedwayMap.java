@@ -4,7 +4,10 @@ import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -13,6 +16,8 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ThreadedLevelLightEngine;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,6 +31,9 @@ final class SpeedwayMap {
 	private static final String SCHEMATIC = "/boattest/speedway.litematic";
 	/** Where the schematic's corner goes: where the track was in the world the racing line was made in. */
 	private static final BlockPos ORIGIN = new BlockPos(-264, 9, -202);
+	/** Of everything that is built, with the ice line. */
+	private static final int EAST_EDGE = -12;
+	private static final int SOUTH_EDGE = -64;
 	/** As saved: no shape updates, so fences keep their connections, and nothing reacts to being placed. */
 	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE;
 
@@ -38,10 +46,22 @@ final class SpeedwayMap {
 	private SpeedwayMap() {
 	}
 
-	static void build(ServerLevel level) {
+	/**
+	 * The chunks stay loaded, and nobody may be sent them before the light is done: clients that get one too early keep
+	 * parts of the track dark.
+	 *
+	 * @return done once the light is
+	 */
+	static CompletableFuture<?> build(ServerLevel level) {
+		List<ChunkPos> chunks = ChunkPos.rangeClosed(
+				new ChunkPos(SectionPos.blockToSectionCoord(ORIGIN.getX()), SectionPos.blockToSectionCoord(ORIGIN.getZ())),
+				new ChunkPos(SectionPos.blockToSectionCoord(EAST_EDGE), SectionPos.blockToSectionCoord(SOUTH_EDGE))).toList();
+		chunks.forEach(chunk -> level.setChunkForced(chunk.x(), chunk.z(), true));
 		int placed = pasteSchematic(level);
 		buildTunnel(level);
 		BoatTest.report("Built the speedway (" + placed + " blocks)");
+		ThreadedLevelLightEngine light = level.getChunkSource().getLightEngine();
+		return CompletableFuture.allOf(chunks.stream().map(chunk -> light.waitForPendingTasks(chunk.x(), chunk.z())).toArray(CompletableFuture[]::new));
 	}
 
 	/**
