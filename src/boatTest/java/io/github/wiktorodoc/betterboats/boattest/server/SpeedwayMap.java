@@ -4,7 +4,6 @@ import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
@@ -21,28 +20,22 @@ import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.PressurePlateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The race track for the speedway patterns, built into the flat test world when first needed: the track from
  * speedway.litematic, and beside it a 1 block line of blue ice with a gap and a wall on each side, like in nether
  * tunnels.
- *
- * <p>The track's ice has pressure plates on it, except above and beside the start line's pistons (X -138 and -137):
- * there they would power them under every boat.
  */
 final class SpeedwayMap {
 	private static final String SCHEMATIC = "/boattest/speedway.litematic";
 	/** Where the schematic's corner goes: where the track was in the world the racing line was made in. */
 	private static final BlockPos ORIGIN = new BlockPos(-264, 9, -202);
-	/** What boats on the track are in. */
-	private static final int TRACK_Y = 14;
 	/** Of everything that is built, with the ice line. */
-	private static final int EAST_EDGE = -11;
+	private static final int EAST_EDGE = -12;
 	private static final int SOUTH_EDGE = -64;
 	/** As saved: no shape updates, so fences keep their connections, and nothing reacts to being placed. */
-	static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE;
+	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE;
 
 	// The ice line: from X -190 to -93 along Z -66 at the height of the track, walls at Z -68 and -64
 	private static final int TUNNEL_WEST = -190;
@@ -142,18 +135,6 @@ final class SpeedwayMap {
 		litematica.getString("Name").ifPresent(name -> state.putString("id", name));
 		litematica.getCompound("Properties").ifPresent(properties -> state.put("properties", properties));
 		return state;
-	}
-
-	/** The pressure plates on ice. */
-	static List<BlockPos> icePlates(ServerLevel level) {
-		List<BlockPos> plates = new ArrayList<>();
-		for (BlockPos pos : BlockPos.betweenClosed(ORIGIN.getX(), TRACK_Y, ORIGIN.getZ(), EAST_EDGE, TRACK_Y, SOUTH_EDGE)) {
-			BlockState ground = level.getBlockState(pos.below());
-			if (level.getBlockState(pos).getBlock() instanceof PressurePlateBlock && (ground.is(Blocks.BLUE_ICE) || ground.is(Blocks.PACKED_ICE))) {
-				plates.add(pos.immutable());
-			}
-		}
-		return plates;
 	}
 
 	private static void buildTunnel(ServerLevel level) {

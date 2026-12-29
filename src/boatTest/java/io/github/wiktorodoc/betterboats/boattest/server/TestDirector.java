@@ -107,8 +107,6 @@ public final class TestDirector {
 	private boolean wallsBuilt;
 	/** Done once the speedway can be used, null before it is built. */
 	private @Nullable CompletableFuture<?> speedway;
-	private final DirtTrack dirt = new DirtTrack();
-	private boolean dirtWanted = true;
 	private final StartLights startLights = new StartLights();
 	/** Whether the riders may go. */
 	private boolean started = true;
@@ -200,20 +198,8 @@ public final class TestDirector {
 	private boolean isSpeedwayDone(MinecraftServer server) {
 		if (speedway == null) {
 			speedway = SpeedwayMap.build(server.overworld());
-			layDirt(server);
 		}
 		return speedway.isDone();
-	}
-
-	private void layDirt(MinecraftServer server) {
-		if (speedway == null) {
-			return; // Later, when it's built
-		}
-		if (dirtWanted) {
-			dirt.lay(server.overworld(), SpeedwayMap.icePlates(server.overworld()));
-		} else {
-			dirt.remove(server.overworld());
-		}
 	}
 
 	/** Who takes part in the current pattern. */
@@ -473,9 +459,6 @@ public final class TestDirector {
 			iceNode.then(literal(each.id).executes(context -> setIce(context.getSource(), each)));
 		}
 		root.then(iceNode);
-		root.then(literal("dirt")
-				.then(literal("on").executes(context -> setDirt(context.getSource(), true)))
-				.then(literal("off").executes(context -> setDirt(context.getSource(), false))));
 		root.then(literal("autopilot")
 				.then(literal("on").executes(context -> setAutopilot(context.getSource(), true)))
 				.then(literal("off").executes(context -> setAutopilot(context.getSource(), false))));
@@ -538,12 +521,6 @@ public final class TestDirector {
 		return reply(source, "Track: " + ice.id + " ice, back to the start. Boats reach " + Math.round(ice.topSpeed()) + " blocks/s");
 	}
 
-	private int setDirt(CommandSourceStack source, boolean on) {
-		dirtWanted = on;
-		layDirt(source.getServer());
-		return reply(source, on ? "The speedway has maps of dirt on its ice" : "The speedway has pressure plates on its ice");
-	}
-
 	private int setAutopilot(CommandSourceStack source, boolean on) {
 		autopilot = on;
 		if (on && pattern.fromStart) {
@@ -578,7 +555,6 @@ public final class TestDirector {
 		help.append("\n/boattest lag <you|rider1|rider2|rider3|all> <ms> [jitter]: one way");
 		help.append("\n/boattest stall <you|rider1|rider2|rider3|all> <ms> [every]: freezes uploads");
 		help.append("\n/boattest ice <blue|packed>: what the track is made of");
-		help.append("\n/boattest dirt <on|off>: maps of dirt or pressure plates on the speedway's ice");
 		help.append("\n/boattest autopilot <on|off>: your game drives the pattern too");
 		help.append("\n/boattest view <you|rider>: what the riders' windows show");
 		help.append("\n/boattest reset | status | stop");
