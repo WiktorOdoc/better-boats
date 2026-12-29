@@ -4,7 +4,6 @@ import io.github.wiktorodoc.betterboats.client.BetterBoatsConfig;
 import io.github.wiktorodoc.betterboats.client.prediction.Terrain;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
@@ -120,29 +119,35 @@ final class LevelTerrain implements Terrain {
 	/**
 	 * Like vanilla's entity collisions. The driver most likely sees other player-driven boats, and your own, where
 	 * vanilla shows them, where the red ghosts are, not where they are. That goes for their passengers too. But you see
-	 * them where they are predicted in predicted mode.
+	 * them where they are predicted in predicted mode, and with soft collisions on, other drivers are taken to have the
+	 * mod too.
 	 */
 	@Override
-	public List<Obstacle> obstacles(Vec3 center, double radius) {
+	public List<Obstacle> obstacles(Vec3 center, double radius, double nowMs) {
 		List<Obstacle> obstacles = new ArrayList<>();
 		AABB area = new AABB(center, center).inflate(radius);
 		// Vanilla can show boats this far from where they are
 		AABB searched = area.inflate(VANILLA_DISTANCE);
-		boolean seesPredicted = drivenByYou && BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.PREDICTED;
-		float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+		BetterBoatsConfig config = BetterBoatsConfig.get();
+		boolean soft = config.softCollisions && config.mode == BetterBoatsConfig.Mode.PREDICTED;
+		boolean seesPredicted = soft || drivenByYou && config.mode == BetterBoatsConfig.Mode.PREDICTED;
 		for (Entity entity : level.getEntities(boat, searched, entity -> !entity.isSpectator() && boat.canCollideWith(entity))) {
 			BoatTrack track = entity.getRootVehicle() instanceof AbstractBoat root ? BoatTracker.INSTANCE.track(root) : null;
 			AABB box = entity.getBoundingBox();
 			Vec3 velocity = entity.position().subtract(entity.xOld, entity.yOld, entity.zOld);
 			if (track != null && seesPredicted) {
-				box = box.move(velocity.scale(partialTicks - 1.0)); // As shown, between the last two ticks
+				if (soft && entity != track.boat()) {
+					continue; // Players in a boat don't stick out of it
+				}
+				box = box.move(track.movedSinceTick(nowMs));
+				velocity = track.velocityAtTick();
 			} else if (track != null) {
 				VanillaInterpolation seen = track.vanilla();
 				box = box.move(seen.position().subtract(track.boat().position()));
 				velocity = seen.velocity();
 			}
 			if (box.intersects(area)) {
-				obstacles.add(new Obstacle(box, velocity));
+				obstacles.add(new Obstacle(box, velocity, soft && track != null));
 			}
 		}
 		return obstacles;

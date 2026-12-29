@@ -24,8 +24,8 @@ fast as you. With `softCollisions`, the part of your speed that goes towards the
 boat's speed instead, starting shortly before you touch. The rest of your speed stays, so you only stop when you hit a boat
 that doesn't move away from you.
 
-This is on by default and only works in predicted mode. It changes how your own boat drives, so it's fairest when everyone
-has the mod. Turn it off where a server doesn't allow that.
+This is on by default and only works in predicted mode. It changes how your own boat drives, and other boats are predicted
+as if their drivers had it too, so it works best and is fairest when everyone has the mod. Turn it off where a server doesn't allow that.
 
 ## Debug mode and ghosts
 

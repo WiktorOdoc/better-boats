@@ -257,7 +257,7 @@ public final class BoatPredictor {
 		newestMs = clock.arrivalOf(samples.getLast().tick());
 		// The newest sample is shown on its driver's screen right now minus its age and the lead
 		double startTicksFromNow = -(nowMs - newestMs + leadMs) / MS_PER_TICK;
-		trajectory = Trajectory.simulate(samples.getLast(), MotionEstimate.of(samples), terrain, ticks, startTicksFromNow);
+		trajectory = Trajectory.simulate(samples.getLast(), MotionEstimate.of(samples), terrain, ticks, startTicksFromNow, nowMs);
 		outdated = false;
 	}
 

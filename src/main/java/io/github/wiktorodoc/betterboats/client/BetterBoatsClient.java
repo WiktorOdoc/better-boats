@@ -10,6 +10,7 @@ public final class BetterBoatsClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		BetterBoatsConfig.init();
 		BetterBoatsKeys.register();
+		ClientTickEvents.START_CLIENT_TICK.register(BoatTracker.INSTANCE::startTick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			BetterBoatsConfig.reloadIfChanged();
 			BetterBoatsKeys.handlePresses(client);

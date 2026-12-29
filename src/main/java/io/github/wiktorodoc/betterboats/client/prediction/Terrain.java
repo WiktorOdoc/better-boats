@@ -20,8 +20,8 @@ public interface Terrain {
 	 */
 	Vec3 collide(Vec3 position, Vec3 movement, List<Obstacle> obstacles, double ticksFromNow);
 
-	/** Entities a boat would bump into near {@code center}, as its driver sees them. */
-	List<Obstacle> obstacles(Vec3 center, double radius);
+	/** Entities a boat would bump into near {@code center} at {@code nowMs}, as its driver sees them. */
+	List<Obstacle> obstacles(Vec3 center, double radius, double nowMs);
 
 	/** Which sides of a boat at {@code position} touch blocks, as bits like {@link #POSITIVE_X}. */
 	int contacts(Vec3 position);
@@ -36,8 +36,9 @@ public interface Terrain {
 	/**
 	 * @param box where it is now
 	 * @param velocity in blocks per tick
+	 * @param soft a boat that is hit with soft collisions
 	 */
-	record Obstacle(AABB box, Vec3 velocity) {
+	record Obstacle(AABB box, Vec3 velocity, boolean soft) {
 		public AABB at(double ticksFromNow) {
 			return box.move(velocity.scale(ticksFromNow));
 		}

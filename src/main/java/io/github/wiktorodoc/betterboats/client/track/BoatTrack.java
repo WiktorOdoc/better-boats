@@ -13,6 +13,9 @@ public final class BoatTrack {
 	private final BoatPredictor predictor;
 	/** Where vanilla shows it, from the same packets: for red ghosts, and as others see it. */
 	private final VanillaInterpolation vanilla;
+	/** When the boat gets to where its last tick put it, on its driver's screen, and how fast it drives then. */
+	private double endMs;
+	private Vec3 velocity = Vec3.ZERO;
 	private float packetYaw;
 	private boolean leftPaddle;
 	private boolean rightPaddle;
@@ -42,12 +45,18 @@ public final class BoatTrack {
 	 * @param tickMs when this tick was due
 	 */
 	void place(double tickMs) {
+		endMs = tickMs + BoatTracker.MS_PER_TICK;
+		if (own != null) {
+			velocity = boat.getDeltaMovement();
+			return; // You put it there yourself
+		}
 		if (!predictor.hasPrediction()) {
 			return;
 		}
 		BoatPredictor.Prediction prediction = predictor.predict(tickMs + BoatTracker.MS_PER_TICK);
 		boat.setPos(prediction.position());
 		boat.setYRot((float) prediction.yaw());
+		velocity = predictor.velocity(endMs);
 		// Vanilla's own interpolation towards the last packet would otherwise keep adjusting its target to our moves
 		boat.getInterpolation().cancel();
 	}
@@ -97,6 +106,16 @@ public final class BoatTrack {
 		}
 		BoatPredictor.Prediction prediction = predictor.predict(nowMs);
 		return Optional.of(new Pose(prediction.position(), (float) prediction.yaw()));
+	}
+
+	/** From where the entity is to where the boat is at that time, as entities only move once per tick. */
+	Vec3 movedSinceTick(double nowMs) {
+		return velocity.scale(Math.clamp((nowMs - endMs) / BoatTracker.MS_PER_TICK, -2.0, 2.0));
+	}
+
+	/** Like {@link #movedSinceTick}, from the last tick. In blocks per tick. */
+	Vec3 velocityAtTick() {
+		return velocity;
 	}
 
 	/** In blocks per tick. Only after {@link #predicted} wasn't empty. */

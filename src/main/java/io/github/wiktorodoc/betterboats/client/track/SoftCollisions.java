@@ -1,6 +1,7 @@
 package io.github.wiktorodoc.betterboats.client.track;
 
 import io.github.wiktorodoc.betterboats.client.BetterBoatsConfig;
+import io.github.wiktorodoc.betterboats.client.prediction.SoftContact;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -19,12 +20,6 @@ import net.minecraft.world.phys.Vec3;
  * away, so other boats never push you.
  */
 public final class SoftCollisions {
-	/** Of the other boat's speed, so that you get away from it again. */
-	private static final double KEPT = 0.9;
-	/** Space left between the boats, in blocks, as the server has them in slightly different places. */
-	private static final double CUSHION = 0.25;
-	/** How long before reaching the cushion it starts. */
-	private static final double SOFTENING_TICKS = 2.0;
 	/** For a touch along an axis. */
 	private static final double TOUCH = 0.01;
 	private static final double MAX_DISTANCE = 16.0;
@@ -53,21 +48,16 @@ public final class SoftCollisions {
 			double z = after.z;
 			for (Other other : others) {
 				if (after.x == 0.0 && other.touches(boat, Math.signum(softened.x) * TOUCH, 0.0)) {
-					x = kept(softened.x, other.velocity.x);
+					x = SoftContact.kept(softened.x, other.velocity.x);
 				}
 				if (after.z == 0.0 && other.touches(boat, 0.0, Math.signum(softened.z) * TOUCH)) {
-					z = kept(softened.z, other.velocity.z);
+					z = SoftContact.kept(softened.z, other.velocity.z);
 				}
 			}
 			boat.setDeltaMovement(x, after.y, z);
 		} finally {
 			others.forEach(other -> other.shift(other.ahead.reverse()));
 		}
-	}
-
-	/** What is left of your speed in a direction in which you hit a boat. */
-	private static double kept(double yours, double theirs) {
-		return yours * theirs <= 0.0 ? 0.0 : Math.signum(yours) * Math.min(Math.abs(yours), Math.abs(theirs) * KEPT);
 	}
 
 	private static List<Other> others(AbstractBoat boat) {
@@ -100,52 +90,8 @@ public final class SoftCollisions {
 	 */
 	private record Other(AbstractBoat boat, Vec3 start, Vec3 velocity, Vec3 ahead) {
 		private Vec3 soften(AbstractBoat yours, Vec3 movement) {
-			double x = start.x - yours.getX();
-			double z = start.z - yours.getZ();
-			if (Math.abs(start.y - yours.getY()) >= yours.getBbHeight()) {
-				return movement;
-			}
-			double size = (yours.getBbWidth() + boat.getBbWidth()) / 2.0 + CUSHION;
-			if (Math.max(Math.abs(x), Math.abs(z)) < size - 2.0 * CUSHION) {
-				return movement; // It ran into you, and vanilla lets boats that are inside each other go
-			}
-			double closingX = movement.x - velocity.x;
-			double closingZ = movement.z - velocity.z;
-			double ticks = ticksUntilTouching(x, z, closingX, closingZ, size);
-			if (ticks > SOFTENING_TICKS) {
-				return movement;
-			}
-			// Hitboxes are squares that don't turn with the boat. With rounded corners, clipping one doesn't stop you
-			double touchX = (x - closingX * ticks) / size;
-			double touchZ = (z - closingZ * ticks) / size;
-			Vec3 towards = new Vec3(touchX * touchX * touchX, 0.0, touchZ * touchZ * touchZ).normalize();
-			double yourSpeed = movement.dot(towards);
-			double theirSpeed = velocity.dot(towards);
-			double closing = yourSpeed - theirSpeed;
-			double allowed = Math.max(0.0, theirSpeed * KEPT) + Math.max(0.0, closing) * ticks / SOFTENING_TICKS;
-			return yourSpeed <= 0.0 || yourSpeed <= allowed ? movement : movement.subtract(towards.scale(yourSpeed - allowed));
-		}
-
-		/** @return 0 if they do already, infinite if they won't */
-		private static double ticksUntilTouching(double x, double z, double closingX, double closingZ, double size) {
-			double[] first = {0.0, Double.POSITIVE_INFINITY};
-			overlap(x, closingX, size, first);
-			overlap(z, closingZ, size, first);
-			return first[0] < first[1] ? first[0] : Double.POSITIVE_INFINITY;
-		}
-
-		/** Narrows the time in which they overlap to when they do along one axis. */
-		private static void overlap(double distance, double closing, double size, double[] time) {
-			if (Math.abs(closing) < 1.0e-9) {
-				if (Math.abs(distance) >= size) {
-					time[0] = Double.POSITIVE_INFINITY;
-				}
-				return;
-			}
-			double a = (distance - size) / closing;
-			double b = (distance + size) / closing;
-			time[0] = Math.max(time[0], Math.min(a, b));
-			time[1] = Math.min(time[1], Math.max(a, b));
+			return Math.abs(start.y - yours.getY()) >= yours.getBbHeight() ? movement
+					: SoftContact.soften(movement, start.x - yours.getX(), start.z - yours.getZ(), (yours.getBbWidth() + boat.getBbWidth()) / 2.0, velocity);
 		}
 
 		private boolean touches(AbstractBoat yours, double x, double z) {

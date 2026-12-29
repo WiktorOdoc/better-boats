@@ -22,6 +22,8 @@ import org.jspecify.annotations.Nullable;
 public final class BoatTracker {
 	public static final BoatTracker INSTANCE = new BoatTracker();
 	public static final double MS_PER_TICK = 50.0;
+	/** Vanilla runs at most 10 ticks per frame, and skips the others. */
+	private static final double MAX_CATCH_UP_MS = 10.0 * MS_PER_TICK;
 
 	private final Map<Integer, BoatTrack> tracks = new HashMap<>();
 	private final PacketDelay echoDelay = new PacketDelay();
@@ -30,6 +32,7 @@ public final class BoatTracker {
 	private @Nullable BoatTrack ownTrack;
 	/** Whether boats were put where they are predicted last tick, so they need to be given back to vanilla. */
 	private boolean placing;
+	private double tickMs;
 
 	private BoatTracker() {
 	}
@@ -43,7 +46,15 @@ public final class BoatTracker {
 	 * jitter. What's left of a tick is already counted for the frame.
 	 */
 	static double tickMs() {
-		return nowMs() - Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true) * MS_PER_TICK;
+		return INSTANCE.tickMs;
+	}
+
+	/** Before anything ticks. After a slow frame several ticks run at once, which are still due one after another. */
+	public void startTick(Minecraft client) {
+		double newest = nowMs() - client.getDeltaTracker().getGameTimeDeltaPartialTick(true) * MS_PER_TICK;
+		double next = tickMs + MS_PER_TICK;
+		double behind = newest - next;
+		tickMs = behind > MS_PER_TICK / 2.0 && behind < MAX_CATCH_UP_MS ? next : newest;
 	}
 
 	/** Runs after the boat moved and its position was sent to the server. */
@@ -95,7 +106,7 @@ public final class BoatTracker {
 			return;
 		}
 		BoatTrack track = tracks.get(boat.getId());
-		if (track != null && track.boat() == boat && track.own() == null) {
+		if (track != null && track.boat() == boat) {
 			track.place(tickMs());
 		}
 	}
