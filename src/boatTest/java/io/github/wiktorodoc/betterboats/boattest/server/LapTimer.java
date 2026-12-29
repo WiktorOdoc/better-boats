@@ -57,7 +57,10 @@ public final class LapTimer {
 		if (before == null || before.distanceTo(position) > MAX_STEP) {
 			return;
 		}
-		state.topStep = Math.max(state.topStep, position.subtract(before).horizontalDistance());
+		// Reached twice in a row, as the server stopping or putting back a driver makes a single longer step
+		double step = position.subtract(before).horizontalDistance();
+		state.topStep = Math.max(state.topStep, Math.min(step, state.lastStep));
+		state.lastStep = step;
 		boolean startStraight = position.z > MIDDLE_Z;
 		if (!startStraight && before.x > LINE_X && position.x <= LINE_X) {
 			state.halfway = true;
@@ -103,6 +106,7 @@ public final class LapTimer {
 		private int bestMs;
 		/** The furthest in one tick of this lap. */
 		private double topStep;
+		private double lastStep;
 		private float lastTopSpeed;
 		private float bestTopSpeed;
 	}
