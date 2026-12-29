@@ -10,6 +10,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
 import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
 import io.github.wiktorodoc.betterboats.boattest.common.Ice;
+import io.github.wiktorodoc.betterboats.boattest.common.LapsPayload;
 import io.github.wiktorodoc.betterboats.boattest.common.Pattern;
 import io.github.wiktorodoc.betterboats.boattest.common.ProcessWatchdog;
 import io.github.wiktorodoc.betterboats.boattest.mixin.ConnectionAccessor;
@@ -22,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -36,9 +38,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -52,9 +56,12 @@ public final class TestDirector {
 	private static final Vec3 RIDER_START = new Vec3(1000.5, -60.0, 0.5);
 	// Behind +X is the oval's other lane, so you start on the other side
 	private static final Vec3 PLAYER_START = new Vec3(995.5, -60.0, 0.5);
-	/** Boxes of the starting grid behind the speedway's start line, facing +X. */
-	private static final Vec3 SPEEDWAY_RIDER_START = new Vec3(-141.0, 14.0, -89.5);
-	private static final Vec3 SPEEDWAY_PLAYER_START = new Vec3(-141.0, 14.0, -93.5);
+	/** The middles of the inside gate, the outside gate and one between them, behind the speedway's start line, facing +X. */
+	private static final Vec3 INSIDE_GATE = new Vec3(-141.0, 14.0, -99.5);
+	private static final Vec3 MIDDLE_GATE = new Vec3(-141.0, 14.0, -91.5);
+	private static final Vec3 OUTSIDE_GATE = new Vec3(-141.0, 14.0, -87.5);
+	/** Above the flat track, where the second rider waits unseen during other patterns. */
+	private static final Vec3 PARKED = new Vec3(1000.5, -40.0, 0.5);
 	/** The west end of the ice line with gaps, beside the speedway, facing +X. */
 	private static final Vec3 TUNNEL_RIDER_START = new Vec3(-185.5, 14.0, -65.5);
 	private static final float FACING_EAST = -90.0F;
@@ -75,8 +82,11 @@ public final class TestDirector {
 	/** Per tick, so switching doesn't freeze the server. */
 	private static final int CHUNKS_PER_TICK = 48;
 
-	private final SimulatedLag riderLag;
-	private final SimulatedLag playerLag;
+	private final Driver you;
+	private final Driver rider;
+	/** Only on the speedway. */
+	private final Driver rider2;
+	private final List<Driver> everyone;
 
 	private Pattern pattern = Pattern.byId(System.getProperty("boattest.pattern", Pattern.SPEEDWAY.id));
 	private int speed = pattern.defaultSpeed;
@@ -88,20 +98,20 @@ public final class TestDirector {
 	private int run;
 	private int tick;
 	private int setupTick = -1;
-	private boolean setupIncludesPlayer;
+	/** Who is put into a new boat. */
+	private List<Driver> setupDrivers = List.of();
 	private boolean wallsBuilt;
 	private boolean speedwayBuilt;
 	private final List<AbstractBoat> obstacles = new ArrayList<>();
-	private @Nullable Vec3 riderPlace;
-	private @Nullable AbstractBoat riderBoat;
-	private @Nullable AbstractBoat playerBoat;
-	private boolean bothJoined;
+	private boolean allJoined;
 
 	public TestDirector() {
 		SimulatedLag.Settings initial = SimulatedLag.Settings.NONE.withDelay(
 				Integer.getInteger("boattest.lag", 0), Integer.getInteger("boattest.jitter", 0));
-		riderLag = new SimulatedLag(initial);
-		playerLag = new SimulatedLag(initial);
+		you = new Driver(BoatTest.PLAYER_NAME, EntityTypes.PALE_OAK_BOAT, initial);
+		rider = new Driver(BoatTest.RIDER_NAME, EntityTypes.ACACIA_BOAT, initial);
+		rider2 = new Driver(BoatTest.RIDER2_NAME, EntityTypes.BAMBOO_RAFT, initial);
+		everyone = List.of(you, rider, rider2);
 	}
 
 	public void register() {
@@ -117,19 +127,21 @@ public final class TestDirector {
 
 	private void onJoin(ServerPlayer player, MinecraftServer server) {
 		String name = player.getGameProfile().name();
-		boolean isRider = name.equals(BoatTest.RIDER_NAME);
-		if (!isRider && !name.equals(BoatTest.PLAYER_NAME)) {
+		Driver driver = everyone.stream().filter(each -> each.name.equals(name)).findFirst().orElse(null);
+		if (driver == null) {
 			return;
 		}
 		// So you can use any command while testing. This server only listens on 127.0.0.1
 		server.getPlayerList().op(new NameAndId(player.getGameProfile()));
+		if (driver == rider2 && pattern != Pattern.SPEEDWAY) {
+			park(player);
+		}
 
-		SimulatedLag lag = isRider ? riderLag : playerLag;
 		Channel channel = ((ConnectionAccessor) ((ServerCommonPacketListenerImplAccessor) player.connection).boattest$connection())
 				.boattest$channel();
 		channel.eventLoop().execute(() -> {
 			if (channel.isActive() && channel.pipeline().get("boattest_lag") == null) {
-				channel.pipeline().addFirst("boattest_lag", lag.createHandler());
+				channel.pipeline().addFirst("boattest_lag", driver.lag.createHandler());
 			}
 		});
 		BoatTest.report(name + " joined");
@@ -138,36 +150,43 @@ public final class TestDirector {
 	private void tick(MinecraftServer server) {
 		tick++;
 		convertIce(server);
-		ServerPlayer rider = find(server, BoatTest.RIDER_NAME);
-		ServerPlayer player = find(server, BoatTest.PLAYER_NAME);
-		if (rider == null || player == null) {
-			bothJoined = false;
+		LapsPayload laps = LapTimer.changes();
+		if (laps != null) {
+			server.getPlayerList().getPlayers().forEach(player -> ServerPlayNetworking.send(player, laps));
+		}
+		if (!drivers().stream().allMatch(driver -> find(server, driver) != null)) {
+			allJoined = false;
 			return;
 		}
-		if (!bothJoined) {
-			bothJoined = true;
-			begin(true, null);
+		if (!allJoined) {
+			allJoined = true;
+			begin(drivers());
 		}
 		if (setupTick >= 0) {
-			setUp(server, rider, player);
-		} else if (tick % REMOUNT_CHECK_TICKS == 0 && (riderBoat == null || rider.getVehicle() != riderBoat)) {
-			begin(false, null); // The rider's boat broke
+			setUp(server);
+		} else if (tick % REMOUNT_CHECK_TICKS == 0) {
+			// Whose boat broke
+			List<Driver> lost = drivers().stream().filter(driver -> driver != you && (driver.boat == null || find(server, driver).getVehicle() != driver.boat)).toList();
+			if (!lost.isEmpty()) {
+				begin(lost);
+			}
 		}
 	}
 
-	/**
-	 * @param withPlayer whether you are also put back to the start
-	 * @param place where to put the rider, null for the start or beside you, depending on the pattern
-	 */
-	private void begin(boolean withPlayer, @Nullable Vec3 place) {
-		setupTick = 0;
-		setupIncludesPlayer = withPlayer;
-		riderPlace = place;
+	/** Who takes part in the current pattern. */
+	private List<Driver> drivers() {
+		return pattern == Pattern.SPEEDWAY ? everyone : List.of(you, rider);
 	}
 
-	private void setUp(MinecraftServer server, ServerPlayer rider, ServerPlayer player) {
+	private void begin(List<Driver> drivers) {
+		setupTick = 0;
+		setupDrivers = drivers;
+	}
+
+	private void setUp(MinecraftServer server) {
 		ServerLevel level = server.overworld();
 		if (setupTick == 0) {
+			LapTimer.setRunning(pattern == Pattern.SPEEDWAY);
 			if (pattern.onMap() && !speedwayBuilt) {
 				speedwayBuilt = true;
 				SpeedwayMap.build(level);
@@ -178,42 +197,45 @@ public final class TestDirector {
 			}
 			obstacles.forEach(Entity::discard);
 			obstacles.clear();
-			if (riderPlace == null) {
-				riderPlace = setupIncludesPlayer || pattern.fromStart ? riderStart() : player.position().add(3.0, 0.0, 0.0);
+			ServerPlayer second = find(server, rider2);
+			if (second != null && pattern != Pattern.SPEEDWAY) {
+				park(second);
 			}
-			leaveBoat(rider);
-			discard(riderBoat);
-			rider.teleportTo(riderPlace.x, riderPlace.y, riderPlace.z);
-			if (setupIncludesPlayer) {
+			for (Driver driver : setupDrivers) {
+				ServerPlayer player = find(server, driver);
+				// Not at the start if only the rider begins, for patterns that are relative to you
+				driver.place = setupDrivers.contains(you) || pattern.fromStart ? start(driver) : find(server, you).position().add(3.0, 0.0, 0.0);
 				leaveBoat(player);
-				discard(playerBoat);
-				Vec3 playerStart = playerStart();
-				player.teleportTo(playerStart.x, playerStart.y, playerStart.z);
+				discard(driver.boat);
+				if (driver == rider2) {
+					player.setGameMode(GameType.CREATIVE);
+				}
+				player.teleportTo(driver.place.x, driver.place.y, driver.place.z);
+				if (pattern == Pattern.SPEEDWAY) {
+					LapTimer.restart(driver.name);
+				}
 			}
 		} else if (setupTick == TICKS_BEFORE_SPAWN) {
-			riderBoat = spawnBoat(level, riderPlace, facing());
+			for (Driver driver : setupDrivers) {
+				driver.boat = spawnBoat(level, pattern == Pattern.SPEEDWAY ? driver.raceBoat : EntityTypes.OAK_BOAT, driver.place, facing());
+			}
 			if (pattern == Pattern.CRASH) {
 				for (int i = 1; i <= OBSTACLES; i++) {
-					AbstractBoat obstacle = spawnBoat(level, RIDER_START.add(0.0, 0.0, i * OBSTACLE_SPACING), 0.0F);
+					AbstractBoat obstacle = spawnBoat(level, EntityTypes.OAK_BOAT, RIDER_START.add(0.0, 0.0, i * OBSTACLE_SPACING), 0.0F);
 					if (obstacle != null) {
 						obstacles.add(obstacle);
 					}
 				}
 			}
-			if (setupIncludesPlayer) {
-				playerBoat = spawnBoat(level, playerStart(), facing());
-			}
 		} else if (setupTick == TICKS_BEFORE_MOUNT) {
-			if (riderBoat != null) {
-				rider.startRiding(riderBoat, true, false);
-			}
-			if (setupIncludesPlayer && playerBoat != null) {
-				player.startRiding(playerBoat, true, false);
+			for (Driver driver : setupDrivers) {
+				if (driver.boat != null) {
+					find(server, driver).startRiding(driver.boat, true, false);
+				}
 			}
 			run++;
 			broadcast(server);
-			BoatTest.report("Rider drives " + describePattern() + " | lag: you " + playerLag.settings().describe()
-					+ ", rider " + riderLag.settings().describe());
+			BoatTest.report("Rider drives " + describePattern() + " | lag: " + describeLag(", "));
 			setupTick = -1;
 			return;
 		}
@@ -232,6 +254,13 @@ public final class TestDirector {
 		}
 	}
 
+	/** Out of the way of the other patterns, but still there for the next race. */
+	private static void park(ServerPlayer player) {
+		leaveBoat(player);
+		player.setGameMode(GameType.SPECTATOR);
+		player.teleportTo(PARKED.x, PARKED.y, PARKED.z);
+	}
+
 	/** Removes the boat, so that none are left on the track. */
 	private static void leaveBoat(ServerPlayer player) {
 		Entity vehicle = player.getVehicle();
@@ -247,25 +276,23 @@ public final class TestDirector {
 		}
 	}
 
-	private Vec3 riderStart() {
+	private Vec3 start(Driver driver) {
+		if (pattern.onMap() && driver == you) {
+			return MIDDLE_GATE; // Also for the tunnel, as the ice line is in view from there
+		}
 		return switch (pattern) {
-			case SPEEDWAY -> SPEEDWAY_RIDER_START;
+			case SPEEDWAY -> driver == rider ? INSIDE_GATE : OUTSIDE_GATE;
 			case TUNNEL -> TUNNEL_RIDER_START;
-			default -> RIDER_START;
+			default -> driver == you ? PLAYER_START : RIDER_START;
 		};
-	}
-
-	/** For the tunnel on the speedway's grid, from where the ice line is in view. */
-	private Vec3 playerStart() {
-		return pattern.onMap() ? SPEEDWAY_PLAYER_START : PLAYER_START;
 	}
 
 	private float facing() {
 		return pattern.onMap() ? FACING_EAST : 0.0F;
 	}
 
-	private static @Nullable AbstractBoat spawnBoat(ServerLevel level, Vec3 position, float yaw) {
-		AbstractBoat boat = EntityTypes.OAK_BOAT.create(level, EntitySpawnReason.COMMAND);
+	private static @Nullable AbstractBoat spawnBoat(ServerLevel level, EntityType<? extends AbstractBoat> type, Vec3 position, float yaw) {
+		AbstractBoat boat = type.create(level, EntitySpawnReason.COMMAND);
 		if (boat != null) {
 			boat.setInitialPos(position.x, position.y, position.z);
 			boat.setYRot(yaw);
@@ -315,14 +342,18 @@ public final class TestDirector {
 	}
 
 	private void broadcast(MinecraftServer server) {
-		DrivePayload payload = new DrivePayload(run, pattern.id, pattern.speedOn(ice, speed), riderStart(), playerStart(),
-				followPlayer, autopilot, pattern.trackIce(ice).friction());
-		server.getPlayerList().getPlayers().forEach(player -> ServerPlayNetworking.send(player, payload));
+		for (Driver driver : everyone) {
+			ServerPlayer player = find(server, driver);
+			if (player != null) {
+				ServerPlayNetworking.send(player, new DrivePayload(run, pattern.id, pattern.speedOn(ice, speed), start(driver),
+						followPlayer, autopilot, pattern.trackIce(ice).friction()));
+			}
+		}
 	}
 
-	private static @Nullable ServerPlayer find(MinecraftServer server, String name) {
+	private static @Nullable ServerPlayer find(MinecraftServer server, Driver driver) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (player.getGameProfile().name().equals(name)) {
+			if (player.getGameProfile().name().equals(driver.name)) {
 				return player;
 			}
 		}
@@ -347,6 +378,10 @@ public final class TestDirector {
 		return description + (pattern.onMap() ? " on the map" : " on " + ice.id + " ice") + (autopilot ? ", your autopilot on" : "");
 	}
 
+	private String describeLag(String separator) {
+		return drivers().stream().map(driver -> driver.name + " " + driver.lag.settings().describe()).collect(Collectors.joining(separator));
+	}
+
 	private void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
 		LiteralArgumentBuilder<CommandSourceStack> root = literal("boattest").executes(context -> showHelp(context.getSource()));
 
@@ -361,7 +396,8 @@ public final class TestDirector {
 		}
 
 		Map<String, List<SimulatedLag>> targets = Map.of(
-				"you", List.of(playerLag), "rider", List.of(riderLag), "both", List.of(playerLag, riderLag));
+				"you", List.of(you.lag), "rider1", List.of(rider.lag), "rider2", List.of(rider2.lag),
+				"all", everyone.stream().map(driver -> driver.lag).toList());
 		LiteralArgumentBuilder<CommandSourceStack> lag = literal("lag");
 		LiteralArgumentBuilder<CommandSourceStack> stall = literal("stall");
 		targets.forEach((who, lags) -> {
@@ -390,11 +426,11 @@ public final class TestDirector {
 				.then(literal("you").executes(context -> setView(context.getSource(), true)))
 				.then(literal("rider").executes(context -> setView(context.getSource(), false))));
 		root.then(literal("reset").executes(context -> {
-			begin(true, null);
+			begin(drivers());
 			return reply(context.getSource(), "Back to the start");
 		}));
 		root.then(literal("status").executes(context -> reply(context.getSource(), "Rider drives " + describePattern()
-				+ "\nLag, you: " + playerLag.settings().describe() + "\nLag, rider: " + riderLag.settings().describe())));
+				+ "\nLag: " + describeLag("\nLag: "))));
 		root.then(literal("stop").executes(context -> stop(context.getSource())));
 		dispatcher.register(root);
 	}
@@ -402,15 +438,25 @@ public final class TestDirector {
 	private int drive(CommandSourceStack source, Pattern newPattern, int newSpeed) {
 		pattern = newPattern;
 		speed = newSpeed;
-		ServerPlayer rider = find(source.getServer(), BoatTest.RIDER_NAME);
+		if (pattern == Pattern.SPEEDWAY && find(source.getServer(), rider2) == null) {
+			BoatTest.report(BoatTest.RIDER2_NEEDED);
+			allJoined = false; // The race begins once they are there
+			return reply(source, "The second rider's game is starting, then the race begins");
+		}
+		ServerPlayer first = find(source.getServer(), rider);
 		if (pattern.fromStart) {
-			begin(true, null);
-		} else if (rider != null && riderBoat != null && rider.getVehicle() == riderBoat) {
+			begin(drivers());
+		} else if (first != null && rider.boat != null && first.getVehicle() == rider.boat) {
+			ServerPlayer second = find(source.getServer(), rider2);
+			if (second != null) {
+				park(second);
+			}
+			LapTimer.setRunning(false);
 			run++;
 			broadcast(source.getServer());
 			BoatTest.report("Rider drives " + describePattern());
 		} else {
-			begin(false, null);
+			begin(List.of(rider));
 		}
 		return reply(source, "Rider: " + describePattern() + ", " + pattern.description);
 	}
@@ -431,7 +477,7 @@ public final class TestDirector {
 	private int setIce(CommandSourceStack source, Ice newIce) {
 		ice = newIce;
 		iceDone.clear();
-		begin(true, null);
+		begin(drivers());
 		BoatTest.report("Track: " + ice.id + " ice, boats reach " + Math.round(ice.topSpeed()) + " blocks/s");
 		return reply(source, "Track: " + ice.id + " ice, back to the start. Boats reach " + Math.round(ice.topSpeed()) + " blocks/s");
 	}
@@ -439,7 +485,7 @@ public final class TestDirector {
 	private int setAutopilot(CommandSourceStack source, boolean on) {
 		autopilot = on;
 		if (on && pattern.fromStart) {
-			begin(true, null);
+			begin(drivers());
 		} else {
 			broadcast(source.getServer());
 		}
@@ -467,11 +513,11 @@ public final class TestDirector {
 			help.append("\n/boattest ").append(each.id).append(each.defaultSpeed > 0 ? " [speed]" : "")
 					.append(": ").append(each.description);
 		}
-		help.append("\n/boattest lag <you|rider|both> <ms> [jitter]: one way");
-		help.append("\n/boattest stall <you|rider|both> <ms> [every]: freezes uploads");
+		help.append("\n/boattest lag <you|rider1|rider2|all> <ms> [jitter]: one way");
+		help.append("\n/boattest stall <you|rider1|rider2|all> <ms> [every]: freezes uploads");
 		help.append("\n/boattest ice <blue|packed>: what the track is made of");
 		help.append("\n/boattest autopilot <on|off>: your game drives the pattern too");
-		help.append("\n/boattest view <you|rider>: what the rider's window shows");
+		help.append("\n/boattest view <you|rider>: what the riders' windows show");
 		help.append("\n/boattest reset | status | stop");
 		return reply(source, help.toString());
 	}
@@ -496,5 +542,20 @@ public final class TestDirector {
 	private static int reply(CommandSourceStack source, String message) {
 		source.sendSuccess(() -> Component.literal(message), false);
 		return 1;
+	}
+
+	private static final class Driver {
+		private final String name;
+		private final EntityType<? extends AbstractBoat> raceBoat;
+		private final SimulatedLag lag;
+		private @Nullable AbstractBoat boat;
+		/** Where they are put. */
+		private Vec3 place = Vec3.ZERO;
+
+		private Driver(String name, EntityType<? extends AbstractBoat> raceBoat, SimulatedLag.Settings lag) {
+			this.name = name;
+			this.raceBoat = raceBoat;
+			this.lag = new SimulatedLag(lag);
+		}
 	}
 }

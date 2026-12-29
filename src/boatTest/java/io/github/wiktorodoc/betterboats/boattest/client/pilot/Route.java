@@ -19,4 +19,9 @@ interface Route {
 	default double assist() {
 		return 0.0;
 	}
+
+	/** Whether to hold forward and steer with few inputs, instead of following every change right away. */
+	default boolean isCalm() {
+		return false;
+	}
 }

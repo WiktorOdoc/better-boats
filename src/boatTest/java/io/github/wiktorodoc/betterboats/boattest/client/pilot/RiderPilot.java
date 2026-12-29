@@ -1,6 +1,7 @@
 package io.github.wiktorodoc.betterboats.boattest.client.pilot;
 
 import io.github.wiktorodoc.betterboats.boattest.client.TruthLink;
+import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
 import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
 import io.github.wiktorodoc.betterboats.boattest.common.Pattern;
 import io.github.wiktorodoc.betterboats.boattest.mixin.client.AbstractBoatAccessor;
@@ -18,7 +19,7 @@ public final class RiderPilot {
 	private static final double MAX_ASSISTED_SPEED = 3.8;
 	// Older means you left your boat
 	private static final double TRUTH_VALID_MS = 1000.0;
-	/** Your autopilot's line on the speedway, inside the rider's. */
+	/** Your autopilot's line on the speedway, this far inside the line in the file. */
 	private static final double YOUR_SPEEDWAY_LINE = 3.0;
 
 	private final TruthLink truth;
@@ -46,7 +47,11 @@ public final class RiderPilot {
 			route = null; // Your autopilot only drives patterns with their own start, the others are relative to you
 			return;
 		}
-		Vec3 start = isRider ? payload.start() : payload.playerStart();
+		if (BoatTest.isSecondRider() && pattern != Pattern.SPEEDWAY) {
+			route = null; // Parked, only races
+			return;
+		}
+		Vec3 start = payload.start();
 		double speed = payload.speed() / TICKS_PER_SECOND;
 		double drag = 1.0 - payload.friction();
 		route = switch (pattern) {
@@ -55,7 +60,8 @@ public final class RiderPilot {
 			case STRAIGHT -> LaneRoute.straight(start, speed, drag);
 			// Your wall is on the other side, away from the rider
 			case WALL -> new WallRoute(speed, isRider ? 1 : -1);
-			case SPEEDWAY -> new SpeedwayRoute(speed, isRider ? 0.0 : YOUR_SPEEDWAY_LINE);
+			case SPEEDWAY -> !isRider ? new SpeedwayRoute(speed, YOUR_SPEEDWAY_LINE)
+					: BoatTest.isSecondRider() ? RaceRoute.outside(speed) : RaceRoute.inside(speed);
 			case TUNNEL -> isRider ? new TunnelRoute() : null;
 			case PACE -> new CompanionRoute(false, drag);
 			case RAM -> new CompanionRoute(true, drag);
@@ -70,12 +76,13 @@ public final class RiderPilot {
 		Steering.Keys keys = Steering.Keys.NONE;
 		if (route != null) {
 			Vec3 velocity = boat.getDeltaMovement();
-			TruthLink.Truth player = truth.latest();
+			TruthLink.Truth player = truth.latest(BoatTest.PLAYER_NAME);
 			if (player != null && BoatTracker.nowMs() - player.timeMs() > TRUTH_VALID_MS) {
 				player = null;
 			}
 			Vec3 acceleration = route.acceleration(boat.position(), new Vec3(velocity.x, 0.0, velocity.z), player);
-			keys = steering.keys(acceleration, boat.getYRot(), ((AbstractBoatAccessor) boat).boattest$turnSpeed());
+			float turnSpeed = ((AbstractBoatAccessor) boat).boattest$turnSpeed();
+			keys = route.isCalm() ? steering.calmKeys(acceleration, boat.getYRot(), turnSpeed) : steering.keys(acceleration, boat.getYRot(), turnSpeed);
 			if (route.assist() > 0.0) {
 				assist(boat, acceleration, keys.forward(), route.assist());
 			}

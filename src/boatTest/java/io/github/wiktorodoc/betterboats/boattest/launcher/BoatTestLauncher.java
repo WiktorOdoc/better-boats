@@ -16,11 +16,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -34,6 +37,8 @@ public final class BoatTestLauncher {
 	private static final String MARKER = "[boat test] ";
 	private static final Set<String> PATTERNS = Set.of("oval", "figure8", "straight", "crash", "wall", "speedway", "tunnel", "pace", "ram", "idle");
 	private static final Set<String> ICE = Set.of("blue", "packed");
+	/** Same as in BoatTest, which this doesn't use as it needs Minecraft's classes. */
+	private static final String RIDER2_NEEDED = "Rider2 is needed";
 	private static final String FAILURE = "FAILED: ";
 	private static final long SERVER_TIMEOUT_SECONDS = 300;
 	private static final long CLIENT_TIMEOUT_SECONDS = 300;
@@ -50,9 +55,12 @@ public final class BoatTestLauncher {
 	private final List<Child> children = new ArrayList<>();
 	private final CountDownLatch serverReady = new CountDownLatch(1);
 	private final CountDownLatch riderJoined = new CountDownLatch(1);
+	private final CountDownLatch rider2Joined = new CountDownLatch(1);
+	private final AtomicBoolean rider2Started = new AtomicBoolean();
 	private final CountDownLatch stopRequested = new CountDownLatch(1);
 	private final AtomicBoolean shutDown = new AtomicBoolean();
 	private volatile int exitCode;
+	private volatile GameStart startRider2;
 
 	private BoatTestLauncher(String[] args) {
 		root = Path.of(args[0]);
@@ -101,8 +109,7 @@ public final class BoatTestLauncher {
 		recordSession();
 
 		int port = freeTcpPort();
-		int playerPort = freeUdpPort();
-		int riderPort = freeUdpPort();
+		Map<String, Integer> truthPorts = freeUdpPorts("player", "rider", "rider2");
 
 		try {
 			say("Starting the server...");
@@ -113,17 +120,21 @@ public final class BoatTestLauncher {
 			daemon("Boat test terminal", () -> forwardTerminal(server));
 
 			String address = "127.0.0.1:" + port;
-			say("Starting the rider's game...");
-			start("rider", truthLink(riderPort, playerPort),
-					List.of("--username", "Rider", "--quickPlayMultiplayer", address, "--width", "854", "--height", "480"));
-			if (!awaitUnlessStopped(riderJoined, CLIENT_TIMEOUT_SECONDS, "The rider didn't join")) {
+			boolean race = pattern.equals("speedway");
+			say(race ? "Starting the riders' games..." : "Starting the rider's game...");
+			startGame("rider", "Rider1", address, truthPorts);
+			startRider2 = () -> startGame("rider2", "Rider2", address, truthPorts);
+			if (race) {
+				startRider2();
+			}
+			if (!awaitUnlessStopped(riderJoined, CLIENT_TIMEOUT_SECONDS, "The rider didn't join")
+					|| race && !awaitUnlessStopped(rider2Joined, CLIENT_TIMEOUT_SECONDS, "The second rider didn't join")) {
 				return exitCode;
 			}
 
 			// Last, so your window has the focus
 			say("Starting your game...");
-			start("player", truthLink(playerPort, riderPort),
-					List.of("--username", "You", "--quickPlayMultiplayer", address, "--width", "854", "--height", "480"));
+			startGame("player", "You", address, truthPorts);
 
 			say("Running. To stop everything: Ctrl+C here, /boattest stop in game, gradlew stopBoatTest, or close a game window.");
 			say("In game, /boattest lists the commands. Logs: " + dir.resolve("logs"));
@@ -226,11 +237,13 @@ public final class BoatTestLauncher {
 				renderDistance:16
 				""";
 		writeIfMissing(dir.resolve("player").resolve("options.txt"), options);
-		writeIfMissing(dir.resolve("rider").resolve("options.txt"), options + "soundCategory_master:0.0\n");
-		// Without the rider's own ghosts and numbers
-		writeIfMissing(dir.resolve("rider").resolve("config").resolve("betterboats.json"), """
-				{"ownVanillaGhost": false, "ownPredictedGhost": false, "overlay": false}
-				""");
+		for (String rider : List.of("rider", "rider2")) {
+			writeIfMissing(dir.resolve(rider).resolve("options.txt"), options + "soundCategory_master:0.0\n");
+			// Without the rider's own ghosts and numbers
+			writeIfMissing(dir.resolve(rider).resolve("config").resolve("betterboats.json"), """
+					{"ownVanillaGhost": false, "ownPredictedGhost": false, "overlay": false}
+					""");
+		}
 	}
 
 	/** Doesn't follow links. */
@@ -252,8 +265,19 @@ public final class BoatTestLauncher {
 		}
 	}
 
-	private static List<String> truthLink(int listen, int send) {
-		return List.of("-Dboattest.truth.listen=" + listen, "-Dboattest.truth.send=" + send);
+	/** Only once. Also later, when the speedway is first used. */
+	private void startRider2() throws IOException {
+		if (rider2Started.compareAndSet(false, true)) {
+			startRider2.start();
+		}
+	}
+
+	/** Each game tells the others where its boat really is. */
+	private void startGame(String role, String name, String address, Map<String, Integer> truthPorts) throws IOException {
+		String others = truthPorts.entrySet().stream().filter(entry -> !entry.getKey().equals(role))
+				.map(entry -> entry.getValue().toString()).collect(Collectors.joining(","));
+		start(role, List.of("-Dboattest.truth.listen=" + truthPorts.get(role), "-Dboattest.truth.send=" + others),
+				List.of("--username", name, "--quickPlayMultiplayer", address, "--width", "854", "--height", "480"));
 	}
 
 	private Child start(String role, List<String> extraJvmArgs, List<String> extraArgs) throws IOException {
@@ -313,8 +337,13 @@ public final class BoatTestLauncher {
 				String message = line.substring(marker + MARKER.length());
 				if (child.role().equals("server") && message.equals("Server ready")) {
 					serverReady.countDown();
-				} else if (child.role().equals("server") && message.equals("Rider joined")) {
+				} else if (child.role().equals("server") && message.equals("Rider1 joined")) {
 					riderJoined.countDown();
+				} else if (child.role().equals("server") && message.equals("Rider2 joined")) {
+					rider2Joined.countDown();
+				} else if (child.role().equals("server") && message.equals(RIDER2_NEEDED)) {
+					startRider2();
+					message = "Starting the second rider's game...";
 				}
 				say(message);
 				if (message.startsWith(FAILURE) && !shutDown.get() && !Files.exists(dir.resolve("stop.request"))) {
@@ -435,10 +464,20 @@ public final class BoatTestLauncher {
 		}
 	}
 
-	private static int freeUdpPort() throws IOException {
-		try (DatagramSocket socket = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"))) {
-			return socket.getLocalPort();
+	/** One for each role, all open at once so they differ. */
+	private static Map<String, Integer> freeUdpPorts(String... roles) throws IOException {
+		Map<String, Integer> ports = new LinkedHashMap<>();
+		List<DatagramSocket> sockets = new ArrayList<>();
+		try {
+			for (String role : roles) {
+				DatagramSocket socket = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
+				sockets.add(socket);
+				ports.put(role, socket.getLocalPort());
+			}
+		} finally {
+			sockets.forEach(DatagramSocket::close);
 		}
+		return ports;
 	}
 
 	private static void daemon(String name, Runnable task) {
@@ -450,6 +489,10 @@ public final class BoatTestLauncher {
 	private static void say(String message) {
 		System.out.println(MARKER + message);
 		System.out.flush();
+	}
+
+	private interface GameStart {
+		void start() throws IOException;
 	}
 
 	private record Child(String role, Process process) {

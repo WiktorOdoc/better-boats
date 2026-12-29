@@ -13,7 +13,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Laps of the speedway, anticlockwise along its racing line: outside on the straights, to the apex and back out in
+ * Your autopilot's laps of the speedway, anticlockwise along a racing line: outside on the straights, to the apex and back out in
  * each U-turn.
  *
  * <p>Each tick it asks for the sideways acceleration the line's bend needs at the current speed, corrected by how far

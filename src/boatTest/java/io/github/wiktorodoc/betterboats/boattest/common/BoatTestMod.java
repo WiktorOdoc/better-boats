@@ -11,6 +11,7 @@ public final class BoatTestMod implements ModInitializer {
 			return;
 		}
 		PayloadTypeRegistry.clientboundPlay().register(DrivePayload.TYPE, DrivePayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(LapsPayload.TYPE, LapsPayload.CODEC);
 		if (BoatTest.isServer()) {
 			new TestDirector().register();
 		}

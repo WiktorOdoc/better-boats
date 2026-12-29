@@ -1,5 +1,5 @@
 // Local boat sync test, see TESTING.md:
-//   ./gradlew runBoatTest     server, your game and the rider's game
+//   ./gradlew runBoatTest     server, your game and the riders' games
 //   ./gradlew stopBoatTest    stops them from another terminal (Ctrl+C works too)
 //
 // Lives in its own source set, so none of it ends up in the mod jar.
@@ -14,7 +14,7 @@ sourceSets {
 def version = project.minecraft_version
 def testRoot = file('run/boatTest')
 def testDir = new File(testRoot, version)
-def processes = [server: 'boatTestServer', rider: 'boatTestRider', player: 'boatTestPlayer']
+def processes = [server: 'boatTestServer', rider: 'boatTestRider', rider2: 'boatTestRider2', player: 'boatTestPlayer']
 
 loom {
 	mods {
@@ -50,7 +50,7 @@ tasks.named('check') {
 
 tasks.register('runBoatTest', JavaExec) {
 	group = 'boat test'
-	description = 'Starts a test server, your game and a self-driving rider. Ctrl+C stops all of them.'
+	description = 'Starts a test server, your game and self-driving riders. Ctrl+C stops all of them.'
 	dependsOn tasks.named('boatTestClasses'), tasks.named('classes'), tasks.named('configureLaunch'), tasks.named('downloadAssets')
 	notCompatibleWithConfigurationCache('Reads the arguments of the Loom run tasks')
 

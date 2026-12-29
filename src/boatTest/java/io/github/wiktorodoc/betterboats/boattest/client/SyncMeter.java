@@ -2,23 +2,29 @@ package io.github.wiktorodoc.betterboats.boattest.client;
 
 import io.github.wiktorodoc.betterboats.boattest.client.TruthLink.Truth;
 import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
+import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
+import io.github.wiktorodoc.betterboats.boattest.common.Pattern;
 import io.github.wiktorodoc.betterboats.client.BetterBoatsConfig;
 import io.github.wiktorodoc.betterboats.client.track.BoatTrack;
 import io.github.wiktorodoc.betterboats.client.track.BoatTracker;
 import io.github.wiktorodoc.betterboats.client.track.Pose;
 import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * How far the other player's boat is from where it really is, in vanilla and predicted by Better Boats. Unlike the
- * mod's overlay, which only knows about your own boat, this measures what you really see of the other one: in predicted
+ * How far the other players' boats are from where they really are, in vanilla and predicted by Better Boats. Unlike the
+ * mod's overlay, which only knows about your own boat, this measures what you really see of the others: in predicted
  * mode the boat itself, in debug mode its blue ghost, and vanilla from the red ghost's emulation of it.
  */
 public final class SyncMeter {
@@ -39,18 +45,28 @@ public final class SyncMeter {
 	}
 
 	private final TruthLink truth;
-	private final ArrayDeque<Seen> waitingForTruth = new ArrayDeque<>();
-	private final ArrayDeque<Measured> measured = new ArrayDeque<>();
-	private @Nullable Summary summary;
+	/** By who drives the other boat. */
+	private final Map<String, Other> others = new LinkedHashMap<>();
 	private double nextReport;
 	private int frames;
 
 	SyncMeter(TruthLink truth) {
 		this.truth = truth;
+		// What the riders see of each other would only repeat it
+		for (String name : BoatTest.isRider() ? List.of(BoatTest.PLAYER_NAME) : List.of(BoatTest.RIDER_NAME, BoatTest.RIDER2_NAME)) {
+			others.put(name, new Other());
+		}
 	}
 
-	public @Nullable Summary summary() {
-		return summary;
+	/** By who drives the measured boat, without those that aren't there. */
+	public Map<String, Summary> summaries() {
+		Map<String, Summary> summaries = new LinkedHashMap<>();
+		others.forEach((name, other) -> {
+			if (other.summary != null) {
+				summaries.put(name, other.summary);
+			}
+		});
+		return summaries;
 	}
 
 	void onFrame(ClientLevel level, DeltaTracker deltaTracker) {
@@ -67,44 +83,68 @@ public final class SyncMeter {
 			Vec3 onScreen = new Vec3(boat.xOld, boat.yOld, boat.zOld).lerp(boat.position(), partialTicks);
 			if (track.own() != null) {
 				truth.send(new Truth(now, onScreen, boat.getDeltaMovement(), boat.getYRot(partialTicks)));
+				continue;
+			}
+			Other other = boat.getControllingPassenger() instanceof Player driver ? others.get(driver.getGameProfile().name()) : null;
+			if (other == null) {
+				continue;
+			}
+			Pose vanilla = track.vanilla().get(partialTicks);
+			if (BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.PREDICTED) {
+				// The boat itself is where it's predicted, so that is measured, as it's seen
+				other.waitingForTruth.add(new Seen(now, vanilla.position(), onScreen, vanilla.yaw(), boat.getYRot(partialTicks)));
 			} else {
-				Pose vanilla = track.vanilla().get(partialTicks);
-				if (BetterBoatsConfig.get().mode == BetterBoatsConfig.Mode.PREDICTED) {
-					// The boat itself is where it's predicted, so that is measured, as it's seen
-					waitingForTruth.add(new Seen(now, vanilla.position(), onScreen, vanilla.yaw(), boat.getYRot(partialTicks)));
-				} else {
-					Optional<Pose> predicted = track.predicted(now);
-					if (predicted.isPresent()) {
-						waitingForTruth.add(new Seen(now, vanilla.position(), predicted.get().position(), vanilla.yaw(), predicted.get().yaw()));
-					}
+				Optional<Pose> predicted = track.predicted(now);
+				if (predicted.isPresent()) {
+					other.waitingForTruth.add(new Seen(now, vanilla.position(), predicted.get().position(), vanilla.yaw(), predicted.get().yaw()));
 				}
 			}
 		}
 
-		while (!waitingForTruth.isEmpty()) {
-			Seen seen = waitingForTruth.getFirst();
-			Truth real = truth.at(seen.timeMs());
-			if (real != null) {
-				measured.add(measure(seen, real));
-			} else if (now - seen.timeMs() < GIVE_UP_MS) {
-				break; // The other client's newest frame is still older
+		boolean report = now >= nextReport;
+		double fps = frames * 1000.0 / REPORT_MS;
+		if (report) {
+			nextReport = now + REPORT_MS;
+			frames = 0;
+		}
+		others.forEach((name, other) -> {
+			other.measure(name, now);
+			if (report) {
+				other.report(name, fps);
 			}
-			waitingForTruth.removeFirst();
+		});
+	}
+
+	/** Another player's boat. */
+	private final class Other {
+		private final ArrayDeque<Seen> waitingForTruth = new ArrayDeque<>();
+		private final ArrayDeque<Measured> measured = new ArrayDeque<>();
+		private @Nullable Summary summary;
+
+		private void measure(String name, double now) {
+			while (!waitingForTruth.isEmpty()) {
+				Seen seen = waitingForTruth.getFirst();
+				Truth real = truth.at(name, seen.timeMs());
+				if (real != null) {
+					measured.add(SyncMeter.measure(seen, real));
+				} else if (now - seen.timeMs() < GIVE_UP_MS) {
+					break; // The other client's newest frame is still older
+				}
+				waitingForTruth.removeFirst();
+			}
+			while (!measured.isEmpty() && measured.getFirst().timeMs() < now - REPORT_MS) {
+				measured.removeFirst();
+			}
 		}
 
-		while (!measured.isEmpty() && measured.getFirst().timeMs() < now - REPORT_MS) {
-			measured.removeFirst();
-		}
-		if (now >= nextReport) {
-			nextReport = now + REPORT_MS;
-			summary = summarize(frames * 1000.0 / REPORT_MS);
-			frames = 0;
-			if (summary != null && summary.speed() >= REPORT_MIN_SPEED) {
+		private void report(String name, double fps) {
+			summary = summarize(measured, fps);
+			DrivePayload drive = BoatTestClient.drive();
+			boolean parked = BoatTest.isSecondRider() && (drive == null || !drive.pattern().equals(Pattern.SPEEDWAY.id));
+			if (summary != null && summary.speed() >= REPORT_MIN_SPEED && !parked) {
 				BoatTest.report(String.format(Locale.ROOT,
-						"%-5s sees %-5s at %2.0f b/s | vanilla %5.2f blocks | predicted %5.2f (%+5.2f ahead, jumps %4.2f) | yaw off %4.1f / %4.1f | %3.0f fps",
-						BoatTest.isRider() ? BoatTest.RIDER_NAME : BoatTest.PLAYER_NAME,
-						BoatTest.isRider() ? BoatTest.PLAYER_NAME : BoatTest.RIDER_NAME,
-						summary.speed(), summary.vanilla(), summary.predicted(), summary.ahead(), summary.jumps(),
+						"%-6s sees %-6s at %2.0f b/s | vanilla %5.2f blocks | predicted %5.2f (%+5.2f ahead, jumps %4.2f) | yaw off %4.1f / %4.1f | %3.0f fps",
+						BoatTest.name(), name, summary.speed(), summary.vanilla(), summary.predicted(), summary.ahead(), summary.jumps(),
 						summary.vanillaYaw(), summary.predictedYaw(), summary.fps()));
 			}
 		}
@@ -119,7 +159,7 @@ public final class SyncMeter {
 				Math.abs(Mth.wrapDegrees(seen.vanillaYaw() - real.yaw())), Math.abs(Mth.wrapDegrees(seen.predictedYaw() - real.yaw())));
 	}
 
-	private @Nullable Summary summarize(double fps) {
+	private static @Nullable Summary summarize(ArrayDeque<Measured> measured, double fps) {
 		if (measured.isEmpty()) {
 			return null;
 		}

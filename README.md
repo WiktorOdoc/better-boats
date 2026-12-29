@@ -84,7 +84,7 @@ and `fabric_api_version` in `gradle.properties`, or pass them on the command lin
 
 ## Testing
 
-`./gradlew runBoatTest` starts a local server, your game and a rider that drives by itself, with simulated lag and live
+`./gradlew runBoatTest` starts a local server, your game and riders that drive by themselves, with simulated lag and live
 measurements. Ctrl+C stops all of them. See **[TESTING.md](src/boatTest/resources/TESTING.md)** for the patterns, lag settings and instructions.
 
 ## Credits

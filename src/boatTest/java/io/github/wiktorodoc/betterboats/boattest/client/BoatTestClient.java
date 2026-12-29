@@ -3,7 +3,9 @@ package io.github.wiktorodoc.betterboats.boattest.client;
 import io.github.wiktorodoc.betterboats.boattest.client.pilot.RiderPilot;
 import io.github.wiktorodoc.betterboats.boattest.common.BoatTest;
 import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
+import io.github.wiktorodoc.betterboats.boattest.common.LapsPayload;
 import io.github.wiktorodoc.betterboats.boattest.common.ProcessWatchdog;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -19,6 +21,7 @@ public final class BoatTestClient implements ClientModInitializer {
 	private static @Nullable RiderPilot pilot;
 	private static @Nullable SyncMeter meter;
 	private static @Nullable DrivePayload drive;
+	private static List<LapsPayload.Laps> laps = List.of();
 
 	private boolean cameraSetUp;
 	private boolean connectionFailed;
@@ -33,6 +36,11 @@ public final class BoatTestClient implements ClientModInitializer {
 
 	public static @Nullable DrivePayload drive() {
 		return drive;
+	}
+
+	/** On the speedway, empty before the first race. */
+	public static List<LapsPayload.Laps> laps() {
+		return laps;
 	}
 
 	@Override
@@ -55,6 +63,7 @@ public final class BoatTestClient implements ClientModInitializer {
 				pilot.follow(payload);
 			}
 		});
+		ClientPlayNetworking.registerGlobalReceiver(LapsPayload.TYPE, (payload, context) -> laps = payload.drivers());
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 		LevelRenderEvents.END_EXTRACTION.register(context -> meter.onFrame(context.level(), context.deltaTracker()));
 	}
@@ -63,7 +72,7 @@ public final class BoatTestClient implements ClientModInitializer {
 		if (!connectionFailed && client.gui.screen() instanceof DisconnectedScreen) {
 			connectionFailed = true;
 			// The marker makes the launcher end the test
-			BoatTest.report("FAILED: " + (BoatTest.isRider() ? "the rider" : "your game")
+			BoatTest.report("FAILED: " + (BoatTest.isRider() ? BoatTest.name() : "your game")
 					+ " lost the connection, the reason is in logs/server.log");
 		}
 		if (!BoatTest.isRider() || client.player == null || client.level == null) {
