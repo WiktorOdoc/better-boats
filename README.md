@@ -1,3 +1,5 @@
+<img alt="B..." width=156 src="src/main/resources/assets/betterboats/icon.png" /> 
+
 # Better Boats
 
 A Fabric mod that aims to improve multiplayer synchronization of boats ridden by players,
@@ -83,7 +85,7 @@ and `fabric_api_version` in `gradle.properties`, or pass them on the command lin
 ## Testing
 
 `./gradlew runBoatTest` starts a local server, your game and a rider that drives by itself, with simulated lag and live
-measurements. Ctrl+C stops all of them. See **[TESTING.md](TESTING.md)** for the patterns, lag settings and instructions.
+measurements. Ctrl+C stops all of them. See **[TESTING.md](src/boatTest/resources/TESTING.md)** for the patterns, lag settings and instructions.
 
 ## Credits
 
