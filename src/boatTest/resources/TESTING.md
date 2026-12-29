@@ -88,7 +88,8 @@ the first `/boattest speedway` waits for them. After that they stay, and watch t
 later, their windows take the focus, so click on yours again.
 
 All riders' games have a small window, half of your game's memory, and low graphics settings, which are set again on every
-start. Your game's settings in `run/boatTest/<version>/player` are never changed.
+start. Your game's settings in `run/boatTest/<version>/player` are never changed. The riders get your `softCollisions` setting on
+every start.
 
 Hitting boats often makes the server log "moved wrongly!": vanilla's server checks each move against its own copy of
 the world, where the other boat isn't exactly where the driver saw it, and sends the driver back.

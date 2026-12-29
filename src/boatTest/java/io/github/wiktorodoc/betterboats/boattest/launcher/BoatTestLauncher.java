@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -55,6 +56,8 @@ public final class BoatTestLauncher {
 			Map.entry("improvedTransparency", "false"),
 			Map.entry("textureFiltering", "0"),
 			Map.entry("weatherRadius", "3"));
+	private static final Pattern SOFT_COLLISIONS = Pattern.compile("\"softCollisions\"\\s*:\\s*\\w+\\s*,?\\s*");
+	private static final Pattern SOFT_COLLISIONS_OFF = Pattern.compile("\"softCollisions\"\\s*:\\s*false");
 	private static final String FAILURE = "FAILED: ";
 	private static final long SERVER_TIMEOUT_SECONDS = 300;
 	private static final long CLIENT_TIMEOUT_SECONDS = 300;
@@ -261,9 +264,11 @@ public final class BoatTestLauncher {
 			writeIfMissing(dir.resolve(rider).resolve("options.txt"), options + "soundCategory_master:0.0\n");
 			setOptions(dir.resolve(rider).resolve("options.txt"), RIDER_GRAPHICS);
 			// Without the rider's own ghosts and numbers
-			writeIfMissing(dir.resolve(rider).resolve("config").resolve("betterboats.json"), """
+			Path config = dir.resolve(rider).resolve("config").resolve("betterboats.json");
+			writeIfMissing(config, """
 					{"ownVanillaGhost": false, "ownPredictedGhost": false, "overlay": false}
 					""");
+			copySoftCollisions(dir.resolve("player").resolve("config").resolve("betterboats.json"), config);
 		}
 	}
 
@@ -284,6 +289,13 @@ public final class BoatTestLauncher {
 			Files.createDirectories(file.getParent());
 			Files.writeString(file, content);
 		}
+	}
+
+	/** So that the riders collide like you do. On if you have no settings yet, as that's the default. */
+	private static void copySoftCollisions(Path yours, Path riders) throws IOException {
+		boolean on = !Files.exists(yours) || !SOFT_COLLISIONS_OFF.matcher(Files.readString(yours)).find();
+		String without = SOFT_COLLISIONS.matcher(Files.readString(riders)).replaceAll("");
+		Files.writeString(riders, without.replaceFirst("\\{", "{\"softCollisions\": " + on + ", "));
 	}
 
 	/** Keeps all the others. Never for your game, whose settings are yours. */
