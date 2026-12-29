@@ -6,6 +6,7 @@ import io.github.wiktorodoc.betterboats.boattest.common.DrivePayload;
 import io.github.wiktorodoc.betterboats.boattest.common.Pattern;
 import io.github.wiktorodoc.betterboats.boattest.mixin.client.AbstractBoatAccessor;
 import io.github.wiktorodoc.betterboats.client.track.BoatTracker;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -16,8 +17,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class RiderPilot {
 	private static final double TICKS_PER_SECOND = 20.0;
-	/** 150 ms from the start lights to the first key. */
-	private static final int REACTION_TICKS = 3;
+	/** From the start lights to the first key, different each time. */
+	private static final double MIN_REACTION_MS = 120.0;
+	private static final double MAX_REACTION_MS = 200.0;
 	private static final double MAX_ASSISTED_SPEED = 3.8;
 	// Older means you left your boat
 	private static final double TRUTH_VALID_MS = 1000.0;
@@ -32,8 +34,8 @@ public final class RiderPilot {
 	private boolean driving;
 	private int run = -1;
 	private boolean started;
-	/** Ticks since the start lights went off on this screen. */
-	private int reacting;
+	/** When this pilot has reacted to the start lights. */
+	private double goMs;
 
 	public RiderPilot(TruthLink truth, boolean isRider) {
 		this.truth = truth;
@@ -42,7 +44,9 @@ public final class RiderPilot {
 
 	public void follow(DrivePayload payload) {
 		if (payload.run() != run || payload.started() && !started) {
-			reacting = payload.run() != run && payload.started() ? REACTION_TICKS : 0; // Without lights there's nothing to react to
+			// Without lights there's nothing to react to
+			boolean lights = payload.run() == run;
+			goMs = BoatTracker.nowMs() + (lights ? ThreadLocalRandom.current().nextDouble(MIN_REACTION_MS, MAX_REACTION_MS) : 0.0);
 		}
 		started = payload.started();
 		boolean shouldDrive = isRider || payload.autopilot();
@@ -71,8 +75,8 @@ public final class RiderPilot {
 			case WALL -> new WallRoute(speed, isRider ? 1 : -1);
 			case SPEEDWAY -> switch (BoatTest.riderNumber()) {
 				case 1 -> RaceRoute.inside(speed);
-				case 2 -> RaceRoute.outside(speed);
-				case 3 -> RaceRoute.insideOut(speed);
+				case 2 -> RaceRoute.between(speed);
+				case 3 -> RaceRoute.outside(speed);
 				default -> new SpeedwayRoute(speed, YOUR_SPEEDWAY_LINE);
 			};
 			case TUNNEL -> isRider ? new TunnelRoute() : null;
@@ -87,9 +91,7 @@ public final class RiderPilot {
 			return;
 		}
 		Steering.Keys keys = Steering.Keys.NONE;
-		if (started && reacting < REACTION_TICKS) {
-			reacting++;
-		} else if (started && route != null) {
+		if (started && BoatTracker.nowMs() >= goMs && route != null) {
 			Vec3 velocity = boat.getDeltaMovement();
 			TruthLink.Truth player = truth.latest(BoatTest.PLAYER_NAME);
 			if (player != null && BoatTracker.nowMs() - player.timeMs() > TRUTH_VALID_MS) {

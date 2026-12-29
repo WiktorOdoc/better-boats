@@ -10,7 +10,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The speedway's own start sequence, made of redstone: a changed note block starts it, the lamps above the start line
- * come on after 3.7 seconds, and go off after 6.9, which is the start.
+ * come on after 3.7 seconds, and go off after 6.9, which is the start. While they are on, a boat on the start line's
+ * pressure plates raises a barrier of ice in front of it.
  */
 final class StartLights {
 	/** An observer below it starts the sequence. */

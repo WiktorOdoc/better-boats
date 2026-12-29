@@ -15,11 +15,12 @@ final class RaceRoute implements Route {
 	/** Half a lap each, from the start line's straight to the other one. The track's other half is the same, turned around. */
 	private static final double[][] INSIDE = {
 			{-137.5, -97.1}, {-85.8, -101.8}, {-55.9, -112.0}, {-33.1, -143.5}, {-56.6, -174.4}, {-85.9, -184.9}};
+	/** Into the bends close to the inside line, and out of them close to the outside line. */
+	private static final double[][] BETWEEN = {
+			{-137.5, -92.0}, {-92.7, -96.4}, {-69.7, -102.6}, {-44.6, -115.5}, {-25.5, -143.5}, {-38.5, -174.9}, {-66.7, -189.1}, {-92.5, -193.5}};
+	/** Along the fence on the straights, and wide out of the bends. */
 	private static final double[][] OUTSIDE = {
-			{-137.5, -89.4}, {-83.6, -92.3}, {-48.5, -106.2}, {-20.1, -143.5}, {-46.5, -182.4}, {-83.8, -194.1}};
-	/** Between the other two all the way: into the bend close to the inside line, and out of it close to the outside line. */
-	private static final double[][] INSIDE_OUT = {
-			{-137.5, -94.1}, {-85.0, -98.5}, {-52.8, -109.6}, {-27.3, -143.5}, {-49.8, -179.9}, {-84.6, -190.3}};
+			{-137.5, -87.0}, {-92.2, -88.9}, {-65.8, -96.5}, {-38.7, -112.2}, {-19.9, -143.5}, {-34.3, -177.2}, {-64.5, -192.5}, {-92.3, -197.5}};
 	private static final double CENTER_X = -137.5;
 	private static final double CENTER_Z = -143.5;
 
@@ -66,8 +67,8 @@ final class RaceRoute implements Route {
 	}
 
 	/** @param maxSpeed in blocks per tick */
-	static RaceRoute insideOut(double maxSpeed) {
-		return new RaceRoute(INSIDE_OUT, maxSpeed);
+	static RaceRoute between(double maxSpeed) {
+		return new RaceRoute(BETWEEN, maxSpeed);
 	}
 
 	@Override

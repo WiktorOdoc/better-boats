@@ -117,11 +117,11 @@ public final class TestDirector {
 	public TestDirector() {
 		SimulatedLag.Settings initial = SimulatedLag.Settings.NONE.withDelay(
 				Integer.getInteger("boattest.lag", 0), Integer.getInteger("boattest.jitter", 0));
-		you = new Driver(BoatTest.PLAYER_NAME, EntityTypes.PALE_OAK_BOAT, initial);
-		rider = new Driver(BoatTest.RIDER_NAME, EntityTypes.ACACIA_BOAT, initial);
+		you = new Driver(BoatTest.PLAYER_NAME, EntityTypes.ACACIA_BOAT, initial);
+		rider = new Driver(BoatTest.RIDER_NAME, EntityTypes.DARK_OAK_BOAT, initial);
 		extraRiders = List.of(
-				new Driver(BoatTest.RIDER2_NAME, EntityTypes.BAMBOO_RAFT, initial),
-				new Driver(BoatTest.RIDER3_NAME, EntityTypes.DARK_OAK_BOAT, initial));
+				new Driver(BoatTest.RIDER2_NAME, EntityTypes.PALE_OAK_BOAT, initial),
+				new Driver(BoatTest.RIDER3_NAME, EntityTypes.BAMBOO_RAFT, initial));
 		everyone = List.of(you, rider, extraRiders.get(0), extraRiders.get(1));
 	}
 
@@ -217,7 +217,12 @@ public final class TestDirector {
 		if (setupTick == 0) {
 			LapTimer.setRunning(pattern == Pattern.SPEEDWAY);
 			if (setupDrivers.contains(you)) {
-				startLights.cancel();
+				started = pattern != Pattern.SPEEDWAY;
+				if (started) {
+					startLights.cancel();
+				} else {
+					startLights.start(); // Already now, as everyone is in their boat long before the lamps go off
+				}
 			}
 			if ((pattern == Pattern.WALL) != wallsBuilt) {
 				wallsBuilt = pattern == Pattern.WALL;
@@ -259,12 +264,6 @@ public final class TestDirector {
 			for (Driver driver : setupDrivers) {
 				if (driver.boat != null) {
 					find(server, driver).startRiding(driver.boat, true, false);
-				}
-			}
-			if (setupDrivers.contains(you)) {
-				started = pattern != Pattern.SPEEDWAY;
-				if (!started) {
-					startLights.start();
 				}
 			}
 			run++;
@@ -320,12 +319,9 @@ public final class TestDirector {
 	}
 
 	private Vec3 start(Driver driver) {
-		if (pattern.onMap() && driver == you) {
-			return GATE_3; // Also for the tunnel, as the ice line is in view from there
-		}
 		return switch (pattern) {
-			case SPEEDWAY -> driver == rider ? GATE_1 : driver == extraRiders.get(0) ? GATE_4 : GATE_2;
-			case TUNNEL -> TUNNEL_RIDER_START;
+			case SPEEDWAY -> driver == you ? GATE_1 : driver == rider ? GATE_2 : driver == extraRiders.get(0) ? GATE_3 : GATE_4;
+			case TUNNEL -> driver == you ? GATE_3 : TUNNEL_RIDER_START; // The ice line is in view from there
 			default -> driver == you ? PLAYER_START : RIDER_START;
 		};
 	}

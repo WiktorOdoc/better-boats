@@ -62,18 +62,22 @@ each side, like in nether tunnels. The flat test track is at X 1000, away from t
 
 ## Speedway
 
-| Gate       | Driver  | Boat        | Line                                                                   |
-|------------|---------|-------------|------------------------------------------------------------------------|
-| 1, inside  | Rider 1 | Acacia      | Inside, close to the infield all the way around                        |
-| 2          | Rider 3 | Dark oak    | Between the others: dives in beside rider 1, and runs wide to rider 2's |
-| 3          | You     | Pale oak    | Yours. The autopilot's is in `boattest/speedway_line.txt`              |
-| 4, outside | Rider 2 | Bamboo raft | Outside on the straights, turning in early and running wide again      |
+| Gate       | Driver  | Boat        | Line                                                                     |
+|------------|---------|-------------|--------------------------------------------------------------------------|
+| 1, inside  | You     | Acacia      | Yours. The autopilot's is in `boattest/speedway_line.txt`                |
+| 2          | Rider 1 | Dark oak    | Inside, close to the infield all the way around                          |
+| 3          | Rider 2 | Pale oak    | Between the others: dives in beside rider 1, and runs wide to rider 3    |
+| 4, outside | Rider 3 | Bamboo raft | Outside, along the fence on the straights and wide out of the bends      |
 
-The track's own start sequence runs once everyone is in their boat. The lamps above the start line come on after 3.7
-seconds and go off after 6.9, which is the start. The riders react 150 ms after the lamps go off on their screen. When you
-restart during a sequence, the next one waits until it's over. Nothing holds you back from starting too early.
+The track's own start sequence begins while the boats are set up. The lamps above the start line come on after 3.7 seconds
+and go off after 6.9, which is the start. Each rider reacts 120 to 200 ms after the lamps go off on their screen. When you
+restart during a sequence, the next one waits until it's over. While the lamps are on, the pressure plates of the start
+line raise a barrier of ice, so you can't start too early.
 
-The riders hold forward all the time and follow a smooth curve through 12 waypoints per lap (in `RaceRoute`). It only
+The ice has pressure plates on it: oak on packed ice, spruce on blue ice, and dark oak on the glowstone around it. Above
+and beside the pistons of the start line are none, as they would raise the barrier under passing boats.
+
+The riders hold forward all the time and follow a smooth curve through 12 to 16 waypoints per lap (in `RaceRoute`). It only
 guides them, so they keep their speed instead of correcting every bit. They take about 17 seconds per lap. Their lines
 don't touch, but they don't avoid you, and find back to their line after being pushed.
 

@@ -26,6 +26,9 @@ import net.minecraft.world.level.block.state.BlockState;
  * The race track for the speedway patterns, built into the flat test world when first needed: the track from
  * speedway.litematic, and beside it a 1 block line of blue ice with a gap and a wall on each side, like in nether
  * tunnels.
+ *
+ * <p>The track's ice has pressure plates on it, except above and beside the start line's pistons (X -138 and -137):
+ * there they would power them under every boat.
  */
 final class SpeedwayMap {
 	private static final String SCHEMATIC = "/boattest/speedway.litematic";
