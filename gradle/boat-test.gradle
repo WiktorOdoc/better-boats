@@ -59,9 +59,10 @@ tasks.register('runBoatTest', JavaExec) {
 	standardInput = System.in
 
 	def settings = [
-			pattern: findProperty('pattern') ?: 'oval',
-			lag    : findProperty('lag') ?: '50',
-			jitter : findProperty('jitter') ?: '30',
+			pattern: findProperty('pattern') ?: 'speedway',
+			// One way and in both directions, so the ping is about 2 * lag + jitter: 30 to 50 ms
+			lag    : findProperty('lag') ?: '15',
+			jitter : findProperty('jitter') ?: '10',
 			ice    : findProperty('ice') ?: 'blue',
 			// Your game drives the pattern too, to also measure how the rider sees you
 			autopilot: findProperty('autopilot') ?: 'false'

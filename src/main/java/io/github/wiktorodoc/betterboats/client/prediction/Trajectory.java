@@ -33,9 +33,11 @@ final class Trajectory {
 		// As far as the boat could get at its top speed (about 4 blocks per tick), or where obstacles could come from
 		double reach = Math.min((velocity.length() + 4.0) * ticks + OBSTACLE_MARGIN, MAX_OBSTACLE_RADIUS);
 		List<Terrain.Obstacle> obstacles = terrain.obstacles(start.position(), reach);
+		double turn = motion.turn();
 		for (int tick = 1; tick <= ticks; tick++) {
-			// Like vanilla: the turn speed slows down like the boat, and turn keys change it by 1 every tick
-			yawRate = Math.clamp(yawRate * surface.friction() + motion.turn(), -MotionEstimate.MAX_YAW_RATE, MotionEstimate.MAX_YAW_RATE);
+			turn *= MotionEstimate.STEERING_KEPT;
+			// Like vanilla: the turn speed slows down like the boat, and turn keys change it by up to 1 every tick
+			yawRate = Math.clamp(yawRate * surface.friction() + turn, -MotionEstimate.MAX_YAW_RATE, MotionEstimate.MAX_YAW_RATE);
 			yaw += yawRate;
 			Vec3 thrust = BoatPhysics.acceleration(start.thrust(), yaw);
 			double verticalSpeed = surface.supported() ? 0.0 : velocity.y - BoatPhysics.GRAVITY;

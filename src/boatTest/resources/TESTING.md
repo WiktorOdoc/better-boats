@@ -18,12 +18,12 @@ from where it really is, in vanilla and as predicted by Better Boats (the blue g
 
 | Command                                             | Effect                                                  |
 |-----------------------------------------------------|---------------------------------------------------------|
-| `/boattest oval [speed]`                            | Straight to 50 blocks/s, U-turn, and back (default)     |
+| `/boattest oval [speed]`                            | Straight to 50 blocks/s, U-turn, and back               |
 | `/boattest figure8 [speed]`                         | Figure 8 at 30 blocks/s                                 |
 | `/boattest straight [speed]`                        | Straight on, at up to 72 blocks/s                       |
 | `/boattest crash [speed]`                           | The oval, with empty boats in the rider's lane          |
 | `/boattest wall [speed]`                            | Scrapes along a wall, turned into it at changing angles |
-| `/boattest speedway [speed]`                        | Laps of the race track on the map, anticlockwise        |
+| `/boattest speedway [speed]`                        | Laps of the race track, anticlockwise (default)         |
 | `/boattest tunnel`                                  | The map's 1 block ice line with gaps, scraping its walls |
 | `/boattest pace`                                    | Rides beside you (gets a little extra acceleration)     |
 | `/boattest ram`                                     | Rams you, works best standing or slow                   |
@@ -31,12 +31,15 @@ from where it really is, in vanilla and as predicted by Better Boats (the blue g
 | `/boattest reset`                                   | Both back to the start                                  |
 | `/boattest ice <blue\|packed>`                      | Track made of blue ice, or packed ice (slower, tighter) |
 | `/boattest autopilot <on\|off>`                     | Your game drives the pattern too, in its own lane       |
-| `/boattest lag <you\|rider\|both> <ms> [jitter]`    | One-way lag (default 50 ms + up to 30 ms jitter)        |
+| `/boattest lag <you\|rider\|both> <ms> [jitter]`    | One-way lag (default 15 ms + up to 10 ms jitter)        |
 | `/boattest stall <you\|rider\|both> <ms> [every]`   | Freezes uploads periodically                            |
 | `/boattest view <you\|rider>`                       | Optional: point the rider window's camera at you        |
 | `/boattest status`                                  | Current pattern and lag                                 |
 
-Start options: `./gradlew runBoatTest -Ppattern=figure8 -Plag=20 -Pjitter=5 -Pice=packed -Pautopilot=true`
+Start options: `./gradlew runBoatTest -Ppattern=figure8 -Plag=50 -Pjitter=30 -Pice=packed -Pautopilot=true`
+
+Lag and jitter are added in both directions, so the ping is twice as high: the default is 30 to 50 ms ping, and
+`-Plag=50 -Pjitter=30` is 100 to 160 ms.
 
 For another Minecraft version, add the same properties as for building, for example
 `./gradlew runBoatTest "-Pminecraft_version=26.4.1" "-Pfabric_api_version=0.170.1+26.4.1"`. Each version has its own

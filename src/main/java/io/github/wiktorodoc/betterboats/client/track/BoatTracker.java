@@ -76,8 +76,8 @@ public final class BoatTracker {
 
 		double now = nowMs();
 		tracks.values().forEach(track -> track.tick(now));
-		if (!tracks.isEmpty() && client.getConnection() != null && !client.hasSingleplayerServer()) {
-			pings.tick(client.getConnection());
+		if (client.getConnection() != null) {
+			pings.tick(client.getConnection(), !tracks.isEmpty() && !client.hasSingleplayerServer());
 		}
 	}
 

@@ -2,30 +2,29 @@ package io.github.wiktorodoc.betterboats.client.prediction;
 
 import java.util.List;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Velocity and turn rate of a boat at its newest sample, and how the turn rate changes from then on.
  *
- * <p>One packet covers 2 to 4 of the driver's ticks depending on timing, so differences between packets are far too
- * noisy to use as derivatives. Instead, thrust and friction are taken as known, and only the velocity that best
- * explains all positions of the last {@value #WINDOW_MS} ms is fitted, with least squares.
+ * <p>Differences between packets are too noisy to use as derivatives. Instead, thrust and friction are taken as known, and only the velocity that best
+ * explains all positions of the last {@value #WINDOW_TICKS} ticks is fitted, with least squares.
  */
 record MotionEstimate(Vec3 velocity, double yawRate, double turn) {
-	static final double WINDOW_MS = 600.0;
+	static final double WINDOW_TICKS = 12.0;
 
-	private static final double MS_PER_TICK = 50.0;
-	// Slightly above blue ice top speed (3.64), as bunched packets can make the fit much faster
+		// Slightly above blue ice top speed (3.64), as bunched packets can make the fit much faster
 	private static final double MAX_SPEED = 4.0;
 	private static final double MAX_FALL_SPEED = 3.9;
 	/** Faster turns can't be told apart from slower ones the other way, with packets 3 ticks apart. */
 	static final double MAX_YAW_RATE = 45.0;
-	/** Shorter than for the velocity, as turn keys change often. */
-	private static final double YAW_WINDOW_MS = 450.0;
-	private static final double[] TURN_CANDIDATES = {0.0, -1.0, 1.0};
-	private static final double[] NO_CANDIDATES = {0.0};
-	/** In squared degrees: how much better turning has to fit, as packets round the yaw to 1.4 degrees. */
-	private static final double TURN_PENALTY = 2.0;
+	private static final double YAW_WINDOW_TICKS = 12.0;
+	/** How much of the steering is still there a tick later. */
+	static final double STEERING_KEPT = 0.7;
+	/** How strongly players steer, squared: half of the time fully, or always a bit. */
+	private static final double STEERING_VARIANCE = 0.5;
+	private static final double RATE_VARIANCE = 100.0;
+	/** In squared degrees, as packets round the yaw to 1.4 degrees. */
+	private static final double YAW_VARIANCE = 0.3;
 	private static final double MIN_FIT_TICKS = 0.4;
 	private static final double MIN_FRICTION = 0.5;
 	private static final double STOPPED_TICKS = 2.5;
@@ -36,7 +35,7 @@ record MotionEstimate(Vec3 velocity, double yawRate, double turn) {
 		Sample newest = samples.getLast();
 		double[] ticks = new double[count]; // Relative to the newest sample, so 0 or negative
 		for (int i = 0; i < count; i++) {
-			ticks[i] = (samples.get(i).timeMs() - newest.timeMs()) / MS_PER_TICK;
+			ticks[i] = samples.get(i).tick() - newest.tick();
 		}
 		Turning turning = turning(samples, ticks);
 		if (-ticks[0] < MIN_FIT_TICKS || hasStopped(samples, ticks)) {
@@ -115,7 +114,7 @@ record MotionEstimate(Vec3 velocity, double yawRate, double turn) {
 		return speed > MAX_SPEED ? velocity.scale(MAX_SPEED / speed) : velocity;
 	}
 
-	private static Vec3 withoutContacts(Vec3 thrust, int contacts) {
+	static Vec3 withoutContacts(Vec3 thrust, int contacts) {
 		double x = thrust.x > 0.0 && (contacts & Terrain.POSITIVE_X) != 0 || thrust.x < 0.0 && (contacts & Terrain.NEGATIVE_X) != 0 ? 0.0 : thrust.x;
 		double z = thrust.z > 0.0 && (contacts & Terrain.POSITIVE_Z) != 0 || thrust.z < 0.0 && (contacts & Terrain.NEGATIVE_Z) != 0 ? 0.0 : thrust.z;
 		return new Vec3(x, thrust.y, z);
@@ -146,95 +145,86 @@ record MotionEstimate(Vec3 velocity, double yawRate, double turn) {
 	}
 
 	/**
-	 * The turn speed is fitted like the velocity: going back from the newest sample,
-	 * {@code yaw(k) = end + turnSpeed * a(k) + b(k)}, with {@code a} from friction and {@code b} from the turn keys.
-	 * Where the keys can't be told, each of "left", "none" and "right" is tried and the best fit wins.
+	 * A Kalman filter over the yaws. While forward is held, the paddles don't tell about the turn keys, so how much is
+	 * steered is estimated too, as a value from -1 to 1 that fades away by {@link #STEERING_KEPT} every tick: keys are
+	 * tapped more than held. That is between always being behind in turns and turning too far.
 	 */
 	private static Turning turning(List<Sample> samples, double[] ticks) {
-		int count = samples.size();
-		int first = count - 1;
-		while (first > 0 && -ticks[first - 1] <= YAW_WINDOW_MS / MS_PER_TICK) {
+		int first = samples.size() - 1;
+		while (first > 0 && -ticks[first - 1] <= YAW_WINDOW_TICKS) {
 			first--;
 		}
+		// Yaw, turn speed and steering, and how uncertain they are together
+		double[] x = {samples.get(first).yaw(), 0.0, 0.0};
+		double[][] p = {{YAW_VARIANCE, 0.0, 0.0}, {0.0, RATE_VARIANCE, 0.0}, {0.0, 0.0, STEERING_VARIANCE}};
+		for (int i = first; i < samples.size(); i++) {
+			Sample sample = samples.get(i);
+			if (i > first) {
+				Sample before = samples.get(i - 1);
+				int steps = (int) Math.round(ticks[i] - ticks[i - 1]);
+				for (int step = steps; step > 0; step--) {
+					// Changed keys reach the server together with the position of their first tick
+					double turn = step == 1 ? sample.turn() : before.turn();
+					double friction = Math.max(before.friction(), MIN_FRICTION);
+					if (!Double.isNaN(turn)) {
+						know(x, p, turn);
+						advance(x, p, friction, 1.0, 0.0);
+					} else {
+						advance(x, p, friction, STEERING_KEPT, STEERING_VARIANCE * (1.0 - STEERING_KEPT * STEERING_KEPT));
+					}
+				}
+				measure(x, p, sample.yaw());
+			}
+		}
 		double newestTurn = samples.getLast().turn();
-		if (-ticks[first] < MIN_FIT_TICKS) {
-			return new Turning(0.0, Double.isNaN(newestTurn) ? 0.0 : newestTurn);
-		}
-		boolean unknown = false;
-		for (int i = first; i < count; i++) {
-			unknown |= Double.isNaN(samples.get(i).turn());
-		}
-		Fit best = null;
-		double bestTurn = 0.0;
-		for (double candidate : unknown ? TURN_CANDIDATES : NO_CANDIDATES) {
-			Fit fit = fitYaw(samples, ticks, first, candidate);
-			if (fit != null && (best == null
-					|| fit.error() + TURN_PENALTY * Math.abs(candidate) < best.error() + TURN_PENALTY * Math.abs(bestTurn))) {
-				best = fit;
-				bestTurn = candidate;
-			}
-		}
-		double turn = Double.isNaN(newestTurn) ? bestTurn : newestTurn;
-		return new Turning(best == null ? 0.0 : Math.clamp(best.rate(), -MAX_YAW_RATE, MAX_YAW_RATE), turn);
+		double steering = Double.isNaN(newestTurn) ? Math.clamp(x[2], -1.0, 1.0) : newestTurn;
+		return new Turning(Math.clamp(x[1], -MAX_YAW_RATE, MAX_YAW_RATE), steering);
 	}
 
-	/** @param unknownTurn used where the paddles don't tell */
-	private static @Nullable Fit fitYaw(List<Sample> samples, double[] ticks, int first, double unknownTurn) {
-		int count = samples.size();
-		int steps = (int) Math.ceil(-ticks[first]) + 1;
-		double[] a = new double[steps + 1];
-		double[] b = new double[steps + 1];
-		double rateFactor = 1.0;
-		double rateFromTurning = 0.0;
-		int index = count - 1;
-		for (int k = 0; k < steps; k++) {
-			a[k + 1] = a[k] - rateFactor;
-			b[k + 1] = b[k] - rateFromTurning;
-			while (index > first && ticks[index] > -k) {
-				index--;
-			}
-			Sample sample = samples.get(index);
-			double friction = Math.max(sample.friction(), MIN_FRICTION);
-			double turn = Double.isNaN(sample.turn()) ? unknownTurn : sample.turn();
-			rateFromTurning = (rateFromTurning - turn) / friction;
-			rateFactor /= friction;
+	private static void know(double[] x, double[][] p, double steering) {
+		x[2] = steering;
+		for (int i = 0; i < 3; i++) {
+			p[i][2] = 0.0;
+			p[2][i] = 0.0;
 		}
-
-		double newestYaw = samples.getLast().yaw();
-		int n = count - first;
-		double[] coefficients = new double[n];
-		double[] moved = new double[n];
-		double sumA = 0.0;
-		double sumAA = 0.0;
-		double sumY = 0.0;
-		double sumAY = 0.0;
-		for (int i = first; i < count; i++) {
-			int before = Math.min((int) -ticks[i], steps - 1);
-			double part = -ticks[i] - before;
-			double coefficient = a[before] + (a[before + 1] - a[before]) * part;
-			double y = samples.get(i).yaw() - newestYaw - (b[before] + (b[before + 1] - b[before]) * part);
-			coefficients[i - first] = coefficient;
-			moved[i - first] = y;
-			sumA += coefficient;
-			sumAA += coefficient * coefficient;
-			sumY += y;
-			sumAY += coefficient * y;
-		}
-		double determinant = n * sumAA - sumA * sumA;
-		if (determinant < 1.0e-6) {
-			return null;
-		}
-		double rate = (n * sumAY - sumA * sumY) / determinant;
-		double offset = (sumY - rate * sumA) / n;
-		double error = 0.0;
-		for (int i = 0; i < n; i++) {
-			double residual = moved[i] - offset - rate * coefficients[i];
-			error += residual * residual;
-		}
-		return new Fit(rate, error);
 	}
 
-	private record Fit(double rate, double error) {
+	/** One tick: the steering changes the turn speed, which changes the yaw. */
+	private static void advance(double[] x, double[][] p, double friction, double kept, double noise) {
+		double[][] f = {{1.0, friction, kept}, {0.0, friction, kept}, {0.0, 0.0, kept}};
+		double[] moved = new double[3];
+		double[][] fp = new double[3][3];
+		for (int i = 0; i < 3; i++) {
+			for (int j = 0; j < 3; j++) {
+				moved[i] += f[i][j] * x[j];
+				for (int k = 0; k < 3; k++) {
+					fp[i][j] += f[i][k] * p[k][j];
+				}
+			}
+		}
+		for (int i = 0; i < 3; i++) {
+			x[i] = moved[i];
+			for (int j = 0; j < 3; j++) {
+				// New steering counts for this tick's turn speed and yaw already
+				p[i][j] = noise;
+				for (int k = 0; k < 3; k++) {
+					p[i][j] += fp[i][k] * f[j][k];
+				}
+			}
+		}
+	}
+
+	private static void measure(double[] x, double[][] p, double yaw) {
+		double variance = p[0][0] + YAW_VARIANCE;
+		double off = yaw - x[0];
+		double[] gain = {p[0][0] / variance, p[1][0] / variance, p[2][0] / variance};
+		double[] row = p[0].clone();
+		for (int i = 0; i < 3; i++) {
+			x[i] += gain[i] * off;
+			for (int j = 0; j < 3; j++) {
+				p[i][j] -= gain[i] * row[j];
+			}
+		}
 	}
 
 	/**

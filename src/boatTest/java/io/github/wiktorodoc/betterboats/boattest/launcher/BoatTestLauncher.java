@@ -82,7 +82,7 @@ public final class BoatTestLauncher {
 			return 1;
 		}
 		if (!isMilliseconds(lag) || !isMilliseconds(jitter)) {
-			say("-Plag and -Pjitter are whole milliseconds from 0 to 2000, like -Plag=50 -Pjitter=30");
+			say("-Plag and -Pjitter are whole milliseconds from 0 to 2000, like -Plag=15 -Pjitter=10");
 			return 1;
 		}
 		if (isAlreadyRunning()) {
@@ -214,7 +214,7 @@ public final class BoatTestLauncher {
 				sync-chunk-writes=false
 				level-name=world
 				level-type=minecraft:flat
-				generator-settings={"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:blue_ice","height":1}]}
+				generator-settings={"biome":"minecraft:the_void","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:blue_ice","height":1}]}
 				""");
 
 		String options = """

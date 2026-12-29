@@ -25,15 +25,14 @@ final class DelayEstimator {
 	static double estimate(BoatTrack track, PacketDelay echoDelay, PingMonitor pings) {
 		double offset = BetterBoatsConfig.get().delayOffsetMs;
 		Minecraft client = Minecraft.getInstance();
-		double now = BoatTracker.nowMs();
 		OptionalDouble echo = echoDelay.get();
-		double ownRoundTrip = pings.ownRoundTrip().orElse(tabRoundTrip(client, client.player, pings, now).orElse(0.0));
+		double ownRoundTrip = pings.ownRoundTrip().orElse(tabRoundTrip(client, client.player, pings).orElse(0.0));
 
 		if (track.own() != null) {
 			return echo.orElse(PROCESSING_MS + ownRoundTrip) + offset;
 		}
 		// Unknown until the server measured it, then assume it's like yours
-		double driverRoundTrip = tabRoundTrip(client, track.boat().getControllingPassenger(), pings, now).orElse(ownRoundTrip);
+		double driverRoundTrip = tabRoundTrip(client, track.boat().getControllingPassenger(), pings).orElse(ownRoundTrip);
 		if (echo.isEmpty()) {
 			return PROCESSING_MS + (ownRoundTrip + driverRoundTrip) / 2.0 + offset;
 		}
@@ -41,15 +40,18 @@ final class DelayEstimator {
 	}
 
 	/** Empty until the server measured it: a ping of 0 means that, unless you are the host. */
-	private static OptionalDouble tabRoundTrip(Minecraft client, @Nullable LivingEntity player, PingMonitor pings, double nowMs) {
+	private static OptionalDouble tabRoundTrip(Minecraft client, @Nullable LivingEntity player, PingMonitor pings) {
 		ClientPacketListener connection = client.getConnection();
 		if (connection == null || player == null) {
 			return OptionalDouble.empty();
 		}
 		PlayerInfo info = connection.getPlayerInfo(player.getUUID());
-		if (info == null || (info.getLatency() <= 0 && !client.hasSingleplayerServer())) {
+		if (info == null) {
 			return OptionalDouble.empty();
 		}
-		return OptionalDouble.of(pings.roundTrip(player.getUUID(), Math.max(0, info.getLatency()), nowMs));
+		if (info.getLatency() <= 0) {
+			return client.hasSingleplayerServer() ? OptionalDouble.of(0.0) : OptionalDouble.empty();
+		}
+		return pings.roundTrip(player.getUUID());
 	}
 }

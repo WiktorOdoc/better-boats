@@ -62,7 +62,6 @@ public final class TestDirector {
 	private static final int TICKS_BEFORE_SPAWN = 20;
 	private static final int TICKS_BEFORE_MOUNT = 40;
 	private static final int REMOUNT_CHECK_TICKS = 100;
-	private static final int DAYLIGHT_TICKS = 6000;
 	/** The top layer of the flat world, right below the boats. */
 	private static final int ICE_Y = -61;
 	/** Like the server's view distance, so what you see is converted too. */
@@ -79,7 +78,7 @@ public final class TestDirector {
 	private final SimulatedLag riderLag;
 	private final SimulatedLag playerLag;
 
-	private Pattern pattern = Pattern.byId(System.getProperty("boattest.pattern", Pattern.OVAL.id));
+	private Pattern pattern = Pattern.byId(System.getProperty("boattest.pattern", Pattern.SPEEDWAY.id));
 	private int speed = pattern.defaultSpeed;
 	private boolean followPlayer = false;
 	private boolean autopilot = Boolean.getBoolean("boattest.autopilot");
@@ -108,7 +107,7 @@ public final class TestDirector {
 	public void register() {
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			ProcessWatchdog.setGracefulStop(() -> server.halt(false));
-			keepDaylight(server);
+			setUpWorld(server);
 			BoatTest.report("Server ready");
 		});
 		ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> onJoin(listener.player, server));
@@ -138,9 +137,6 @@ public final class TestDirector {
 
 	private void tick(MinecraftServer server) {
 		tick++;
-		if (tick % DAYLIGHT_TICKS == 0) {
-			keepDaylight(server);
-		}
 		convertIce(server);
 		ServerPlayer rider = find(server, BoatTest.RIDER_NAME);
 		ServerPlayer player = find(server, BoatTest.PLAYER_NAME);
@@ -333,10 +329,13 @@ public final class TestDirector {
 		return null;
 	}
 
-	private static void keepDaylight(MinecraftServer server) {
+	/** Always noon with clear weather, and no mobs in the way. */
+	private static void setUpWorld(MinecraftServer server) {
 		CommandSourceStack source = server.createCommandSourceStack().withSuppressedOutput();
-		server.getCommands().performPrefixedCommand(source, "time set noon");
-		server.getCommands().performPrefixedCommand(source, "weather clear");
+		for (String command : List.of("time set noon", "weather clear", "gamerule advance_time false", "gamerule advance_weather false",
+				"gamerule spawn_mobs false")) {
+			server.getCommands().performPrefixedCommand(source, command);
+		}
 	}
 
 	private String describePattern() {
